@@ -53,15 +53,38 @@ pre{background:var(--ink);color:#e9e7df;border-radius:12px;padding:16px 20px;fon
 pre span{color:#d6f26a}
 .legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:12px;margin-top:4px}
 .legend span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.stage{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:16px;padding:22px;align-items:start}
+@media(max-width:820px){.stage{grid-template-columns:1fr}}
+.sheet{border:1px solid var(--line);border-radius:14px;padding:16px;min-height:190px;transition:opacity .3s,border-color .3s,box-shadow .3s}
+.sheet.off{opacity:.3}.sheet.main{background:#fcfbf8;border-color:var(--ink)}
+.sheet.warn{border-color:var(--warn);box-shadow:0 0 0 4px #f5a62326}.sheet.bad{border-color:var(--bad);box-shadow:0 0 0 4px #e5484d1f}.sheet.good{border-color:var(--good);box-shadow:0 0 0 4px #12a5941f}
+.sheet h4{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px}.sheet h4 b{font:600 11px ui-monospace,Menlo,monospace;background:var(--ink);color:#fff;border-radius:6px;padding:2px 7px}
+.sheet small{display:block;color:var(--mute);font-size:12px;margin-bottom:12px;min-height:18px}
+.line{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;margin-bottom:6px;font-size:13px}
+.line.new{border-color:#12a59466;background:#12a59414;color:#0b6b60;animation:pop .4s}
+.line.gone{border-color:#e5484d66;background:#e5484d14;color:#b4232a;text-decoration:line-through;animation:shake .4s}
+@keyframes pop{from{transform:translateY(-6px);opacity:0}}
+.say{padding:0 22px 6px}.say h3{font-size:24px;letter-spacing:-.025em}.say p{color:var(--mute);font-size:15px;min-height:46px}
+.nav{display:flex;gap:10px;align-items:center;padding:12px 22px 20px}
+.nav button{font:inherit;font-weight:650;border-radius:10px;padding:10px 20px;cursor:pointer;border:1px solid var(--line);background:var(--card)}
+.nav button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}.nav button:disabled{opacity:.35;cursor:default}
+.dots{display:flex;gap:6px;margin-left:auto}.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--ink)}
+.act{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;margin:44px 0 18px}.act h2{font-size:28px;letter-spacing:-.03em}.act p{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <main>
  <nav><div class="logo"></div>AgentTx<span class="note">Scripted agents · no model running</span></nav>
  <header>
   <div><h1>Your agents are <em>deleting</em> each other’s work.</h1>
-  <p class="sub">Each agent reads a shared contract brief, thinks, then writes it back with one new fact. Run the same race against two memory stores.</p></div>
-  <div class="controls"><div class="seg" role="group" aria-label="Number of agents"></div><button id="go">Run the race</button></div>
+  <p class="sub">Several agents share one document. Here is how work disappears without a single error, and how a version number stops it.</p></div>
  </header>
+ <section class="panel" id="story" aria-label="Walkthrough">
+  <div class="stage"><div class="sheet" id="a1"></div><div class="sheet main" id="doc"></div><div class="sheet" id="a2"></div></div>
+  <div class="say" aria-live="polite"><h3></h3><p></p></div>
+  <div class="nav"><button id="back">Back</button><button id="next" class="primary">Next</button><div class="dots"></div></div>
+ </section>
+ <div class="act" id="crowd"><div><h2>Now do it with a crowd.</h2><p>Same document, many agents at once, against both stores.</p></div>
+  <div class="controls"><div class="seg" role="group" aria-label="Number of agents"></div><button id="go">Run the race</button></div></div>
  <section class="panel" id="naive"></section>
  <section class="panel" id="versioned"></section>
  <div class="legend"><span style="--c:#3e63dd55">thinking</span><span style="--c:#12a594">saved</span><span style="--c:#e5484d">saved, then silently overwritten</span><span style="--c:#f5a623">stale write blocked, retrying</span></div>
@@ -113,6 +136,40 @@ function play(id,r){
   ui.num.kept.style.color=r.lost?'':'var(--good)';ui.num.lost.style.color=r.lost?'var(--bad)':'var(--good)';report(ui,r.incidents);done();
  }requestAnimationFrame(frame)});
 }
+const A='payment due in 30 days',B='refund in 14 days';
+const empty=['Reading the shared document',[]];
+const steps=[
+ {h:'1. One shared document',p:'A contract brief that every agent adds to. It starts empty, at version 0.',doc:[0,[]]},
+ {h:'2. Two agents read it',p:'Each gets its own copy of version 0 and starts working.',doc:[0,[]],a1:[0,[],'Read version 0'],a2:[0,[],'Read version 0']},
+ {h:'3. Agent 1 saves first',p:'It adds the payment term. The document is now version 1.',doc:[1,[[A,'new']],'good'],a1:[0,[[A,'new']],'Saved','good'],a2:[0,[],'Still thinking']},
+ {h:'4. Agent 2 is now out of date',p:'It is still holding version 0. Nothing has told it that the payment term exists.',doc:[1,[[A]]],a2:[0,[[B,'new']],'Stale copy: the document has moved on','warn']},
+ {h:'5. No protection: Agent 2 saves anyway',p:'Its copy replaces the document. The payment term is gone, and nobody gets an error.',doc:[2,[[A,'gone'],[B,'new']],'bad'],a1:[0,[[A]],'Thinks its work is saved'],a2:[0,[[B]],'Saved over Agent 1','bad']},
+ {h:'6. Rewind. Now check the version',p:'Agent 2 says "I read version 0". The document is at version 1, so the write is refused.',doc:[1,[[A]]],a2:[0,[[B]],'Refused: read v0, document is v1','warn']},
+ {h:'7. It reads again and retries',p:'Agent 2 gets version 1, adds its line on top, and saves. Both facts survive.',doc:[2,[[A],[B,'new']],'good'],a1:[0,[[A]],'Saved','good'],a2:[1,[[A],[B,'new']],'Read version 1, then saved','good']}
+];
+function sheet(id,name,d){
+ const e=document.getElementById(id),main=id==='doc';
+ e.className='sheet'+(main?' main':'')+(!d?' off':d[main?2:3]?' '+d[main?2:3]:'');
+ const h=el('h4');h.append(el('span',null,name));if(d)h.append(el('b',null,(main?'v':'copy of v')+d[0]));
+ e.replaceChildren(h,el('small',null,main?'The one real version':d?d[2]:'Waiting'));
+ if(!d)return;
+ if(!d[1].length)e.append(el('div','line','(no facts yet)'));
+ for(const [text,state] of d[1])e.append(el('div','line'+(state?' '+state:''),text));
+}
+let at=0;
+const back=document.getElementById('back'),next=document.getElementById('next'),dots=document.querySelector('.dots');
+steps.forEach(()=>dots.append(el('i')));
+function show(n){
+ at=Math.max(0,Math.min(steps.length-1,n));const s=steps[at];
+ sheet('a1','Agent 1',s.a1);sheet('doc','Contract brief',s.doc);sheet('a2','Agent 2',s.a2);
+ document.querySelector('.say h3').textContent=s.h;document.querySelector('.say p').textContent=s.p;
+ [...dots.children].forEach((d,i)=>d.className=i===at?'on':'');
+ back.disabled=!at;next.textContent=at===steps.length-1?'Now with a crowd ↓':'Next';
+}
+back.onclick=()=>show(at-1);
+next.onclick=()=>at<steps.length-1?show(at+1):document.getElementById('crowd').scrollIntoView({behavior:'smooth'});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(at+1);if(e.key==='ArrowLeft')show(at-1)});
+show(+(location.hash.match(/^#step(\d)$/)?.[1]||1)-1);
 let agents=6;
 const seg=document.querySelector('.seg'),go=document.getElementById('go');
 for(const n of [4,6,8,12]){const b=el('button',null,n+' agents');b.setAttribute('aria-pressed',n===agents);b.onclick=()=>{agents=n;[...seg.children].forEach(c=>c.setAttribute('aria-pressed',c===b));if(!go.disabled)idle()};seg.append(b)}
