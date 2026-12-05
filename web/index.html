@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentTx: shared memory for agents</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#14130f;--mute:#77746a;--line:#e6e3da;--bad:#e5484d;--good:#12a594;--warn:#f5a623;--blue:#3e63dd}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 ui-sans-serif,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1180px;margin:auto;padding:36px 24px 60px}
+nav{display:flex;align-items:center;gap:10px;font-weight:650}
+.logo{width:22px;height:22px;border-radius:6px;background:var(--ink);position:relative}
+.logo:after{content:"";position:absolute;inset:7px;border-radius:2px;background:#d6f26a}
+.note{margin-left:auto;font-weight:450;color:var(--mute);border:1px solid var(--line);background:var(--card);padding:4px 11px;border-radius:99px;font-size:12px}
+header{display:flex;flex-wrap:wrap;align-items:end;gap:24px;justify-content:space-between;margin:46px 0 30px}
+h1{font-size:clamp(32px,5vw,56px);line-height:1.02;letter-spacing:-.045em;font-weight:720;max-width:700px}
+h1 em{font-style:normal;background:linear-gradient(transparent 62%,#d6f26a 62%)}
+.sub{color:var(--mute);max-width:520px;margin-top:14px;font-size:15px}
+.controls{display:flex;gap:10px;align-items:center}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{border:0;background:none;font:inherit;padding:7px 13px;border-radius:8px;cursor:pointer;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#go{font:inherit;font-weight:650;background:var(--ink);color:#fff;border:0;border-radius:12px;padding:13px 22px;cursor:pointer;box-shadow:0 6px 18px #14130f2b}
+#go:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;margin-bottom:18px;overflow:hidden;box-shadow:0 1px 2px #0000000a,0 12px 34px #00000009}
+.head{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
+.head h2{font-size:17px;letter-spacing:-.02em}.head p{color:var(--mute);font-size:13px}
+.stats{margin-left:auto;display:flex;gap:30px}
+.stat{text-align:right}.stat b{display:block;font-size:34px;line-height:1.05;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.stat span{font-size:12px;color:var(--mute)}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 270px}
+@media(max-width:820px){.body{grid-template-columns:1fr}}
+.trace{padding:16px 22px 20px}
+.lane{display:grid;grid-template-columns:34px 1fr;align-items:center;height:30px}
+.who{font:600 11px ui-monospace,Menlo,monospace;color:var(--mute)}
+.track{position:relative;height:100%;border-bottom:1px dashed #efece4}
+.span{position:absolute;top:6px;height:18px;border-radius:6px;background:#3e63dd1f;border:1px solid #3e63dd66;min-width:3px;overflow:hidden;white-space:nowrap;font:600 10px/16px ui-monospace,Menlo,monospace;padding-left:6px;color:#26408f}
+.span.saved{background:var(--good);border-color:var(--good);color:#fff}
+.span.rejected{background:repeating-linear-gradient(45deg,#f5a62333 0 5px,#f5a62366 5px 10px);border-color:var(--warn);color:#704600}
+.span.lost{background:var(--bad);border-color:var(--bad);color:#fff;animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-4px)}60%{transform:translateX(3px)}}
+.cursor{position:absolute;top:0;bottom:0;width:1px;background:var(--ink);opacity:.35;pointer-events:none}
+.lanes{position:relative}.rail{position:absolute;left:34px;right:0;top:0;bottom:0;pointer-events:none}
+.memory{border-left:1px solid var(--line);background:#fcfbf8;padding:16px}
+@media(max-width:820px){.memory{border-left:0;border-top:1px solid var(--line)}}
+.memory h3{display:flex;justify-content:space-between;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin-bottom:10px}
+.slot{display:flex;gap:8px;align-items:center;height:27px;padding:0 9px;border-radius:8px;border:1px dashed var(--line);margin-bottom:5px;font-size:12px;color:#bbb7ac;white-space:nowrap;overflow:hidden;transition:background .25s,border-color .25s,color .25s}
+.slot i{flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+.slot.in{border:1px solid #12a59455;background:#12a59412;color:#0b6b60}
+.slot.gone{border:1px solid #e5484d55;background:#e5484d12;color:#b4232a;text-decoration:line-through}
+.empty{padding:34px 22px;display:flex;gap:26px;flex-wrap:wrap;align-items:center}
+.empty div{max-width:380px}.empty h3{font-size:20px;letter-spacing:-.02em;margin-bottom:6px}.empty p{color:var(--mute)}
+.report{border-top:1px solid var(--line);padding:16px 22px}.report h3{font-size:13px;margin-bottom:8px}.report ol{padding-left:18px;color:var(--mute);font-size:13px;max-height:190px;overflow:auto}
+pre{background:var(--ink);color:#e9e7df;border-radius:12px;padding:16px 20px;font:12.5px/1.7 ui-monospace,Menlo,monospace;overflow:auto}
+pre span{color:#d6f26a}
+.legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:12px;margin-top:4px}
+.legend span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+ <nav><div class="logo"></div>AgentTx<span class="note">Scripted agents · no model running</span></nav>
+ <header>
+  <div><h1>Your agents are <em>deleting</em> each other’s work.</h1>
+  <p class="sub">Each agent reads a shared contract brief, thinks, then writes it back with one new fact. Run the same race against two memory stores.</p></div>
+  <div class="controls"><div class="seg" role="group" aria-label="Number of agents"></div><button id="go">Run the race</button></div>
+ </header>
+ <section class="panel" id="naive"></section>
+ <section class="panel" id="versioned"></section>
+ <div class="legend"><span style="--c:#3e63dd55">thinking</span><span style="--c:#12a594">saved</span><span style="--c:#e5484d">saved, then silently overwritten</span><span style="--c:#f5a623">stale write blocked, retrying</span></div>
+</main>
+<script>
+const titles={naive:["Last write wins","What happens with no protection"],versioned:["Versioned writes","Stale writes are refused and retried"]};
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function shell(id,agents){
+ const root=document.getElementById(id);root.replaceChildren();
+ const head=el('div','head'),t=el('div');t.append(el('h2',null,titles[id][0]),el('p',null,titles[id][1]));head.append(t);
+ const stats=el('div','stats'),num={};
+ for(const [k,label] of [['kept','facts kept'],['lost','facts lost'],['blocked','writes blocked']]){const s=el('div','stat');num[k]=el('b',null,'–');s.append(num[k],el('span',null,label));stats.append(s)}
+ head.append(stats);root.append(head);
+ const body=el('div','body'),trace=el('div','trace'),lanes=el('div','lanes'),tracks=[];
+ for(let i=0;i<agents;i++){const lane=el('div','lane'),track=el('div','track');lane.append(el('div','who','A'+(i+1)),track);lanes.append(lane);tracks.push(track)}
+ const rail=el('div','rail'),cursor=el('div','cursor');cursor.style.left='0';rail.append(cursor);lanes.append(rail);trace.append(lanes);
+ const memory=el('div','memory'),h=el('h3');const ver=el('span',null,'v0');h.append(el('span',null,'Shared memory'),ver);memory.append(h);
+ body.append(trace,memory);root.append(body);
+ return {root,num,tracks,cursor,memory,ver,slots:new Map()};
+}
+function slot(ui,fact){if(!ui.slots.has(fact)){const s=el('div','slot');s.append(el('i'),el('span',null,fact));ui.memory.append(s);ui.slots.set(fact,s)}return ui.slots.get(fact)}
+function report(ui,list){
+ if(!list.length)return;
+ const box=el('div','report');box.append(el('h3',null,'Why facts were lost'));
+ const ol=el('ol');for(const i of list)ol.append(el('li',null,i.summary));box.append(ol);ui.root.append(box);
+}
+function play(id,r){
+ const ui=shell(id,r.agents),end=Math.max(...r.events.map(e=>e.ms),1),length=location.hash==='#final'?1:Math.min(9000,3500+r.agents*350),open=[],saved=new Map(),names=[];
+ r.events.forEach(e=>{if(!names[e.agent]){names[e.agent]=e.fact;slot(ui,e.fact)}});
+ let next=0,blocked=0,start;
+ const pct=ms=>ms/end*100;
+ return new Promise(done=>{function frame(now){
+  start??=now;const t=Math.min(end,(now-start)/length*end);
+  while(next<r.events.length&&r.events[next].ms<=t){
+   const e=r.events[next++];
+   if(e.kind==='read'){const s=el('div','span','v'+e.version);s.style.left=pct(e.ms)+'%';s.title=`A${e.agent+1} read version ${e.version}`;ui.tracks[e.agent].append(s);open[e.agent]={s,from:e.ms};continue}
+   const o=open[e.agent];open[e.agent]=null;if(!o)continue;
+   o.s.style.width=Math.max(.6,pct(e.ms-o.from))+'%';o.s.classList.add(e.kind);
+   if(e.kind==='rejected'){o.s.textContent='stale';o.s.title=`A${e.agent+1}: write blocked`;ui.num.blocked.textContent=++blocked;continue}
+   saved.set(e.fact,o.s);const have=new Set(e.facts||[]);ui.ver.textContent='v'+e.version;
+   for(const [fact,span] of saved){const ok=have.has(fact),s=slot(ui,fact);s.className='slot '+(ok?'in':'gone');if(!ok){span.className='span lost';span.textContent='lost'}}
+   const lost=[...saved.keys()].filter(f=>!have.has(f)).length;
+   ui.num.kept.textContent=saved.size-lost;ui.num.lost.textContent=lost;ui.num.lost.style.color=lost?'var(--bad)':'';ui.num.blocked.textContent=blocked;
+  }
+  for(const o of open)if(o)o.s.style.width=pct(t-o.from)+'%';
+  ui.cursor.style.left=pct(t)+'%';
+  if(t<end)return requestAnimationFrame(frame);
+  ui.cursor.remove();ui.num.kept.textContent=r.kept;ui.num.lost.textContent=r.lost;ui.num.blocked.textContent=r.rejected;
+  ui.num.kept.style.color=r.lost?'':'var(--good)';ui.num.lost.style.color=r.lost?'var(--bad)':'var(--good)';report(ui,r.incidents);done();
+ }requestAnimationFrame(frame)});
+}
+let agents=6;
+const seg=document.querySelector('.seg'),go=document.getElementById('go');
+for(const n of [4,6,8,12]){const b=el('button',null,n+' agents');b.setAttribute('aria-pressed',n===agents);b.onclick=()=>{agents=n;[...seg.children].forEach(c=>c.setAttribute('aria-pressed',c===b));if(!go.disabled)idle()};seg.append(b)}
+function idle(){for(const id of ['naive','versioned'])shell(id,agents)}
+async function race(){
+ go.disabled=true;
+ try{const res=await fetch('/run?agents='+agents);const d=await res.json();await Promise.all([play('naive',d.naive),play('versioned',d.versioned)]);go.textContent='Run it again'}
+ catch(e){go.textContent='Server not reachable. Retry'}
+ finally{go.disabled=false}
+}
+go.onclick=race;idle();if(['#run','#final'].includes(location.hash))race();
+</script>
+</html>
