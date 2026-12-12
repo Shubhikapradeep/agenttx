@@ -71,7 +71,7 @@ func (s *Versioned) Close() error {
 func (s *Versioned) Read() Doc {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Doc{s.doc.Version, slices.Clone(s.doc.Facts)}
+	return Doc{s.doc.Version, append([]string{}, s.doc.Facts...)} // an empty document is [], not null
 }
 
 // At returns the document as it was at an earlier version.
