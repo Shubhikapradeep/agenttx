@@ -1,0 +1,111 @@
+
+=== run 1 of 5 ===
+
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 0
+clauses covered in the final brief: 1 of 6
+6 model calls, 2394 tokens, 2s
+  - Agreement auto-renews 1 year.
+  ! A4 saved "Either party may terminate with 60 days' notice." in v1. A5 wrote from its copy of v0, which lacked it, so v2 removed it.
+  ! A5 saved "Supplier liability capped at fees paid." in v2. A6 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A6 saved "Customer data stored and processed only in India." in v3. A1 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A1 saved "Customer must pay invoices within 30 days." in v4. A2 wrote from its copy of v0, which lacked it, so v5 removed it.
+  ! A2 saved "Overdue amounts incur 2% monthly late charge." in v5. A3 wrote from its copy of v0, which lacked it, so v6 removed it.
+
+versioned writes: kept 6, lost 0, stale writes blocked 10, errors 0
+clauses covered in the final brief: 6 of 6
+16 model calls, 5787 tokens, 12s
+  - Either party may terminate with 60 days' notice.
+  - Supplier liability capped at fees paid.
+  - Customer data stored and processed only in India.
+  - Customer must pay invoices within 30 days of receipt.
+  - Agreement auto-renews yearly.
+  - Overdue amounts incur 2% monthly late charge.
+
+=== run 2 of 5 ===
+
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 1
+clauses covered in the final brief: 1 of 6
+5 model calls, 1892 tokens, 14s
+last error: still rate limited after 6 tries
+  - Customer must pay invoices within 30 days.
+  ! A5 saved "Supplier liability capped at fees paid." in v1. A4 wrote from its copy of v0, which lacked it, so v2 removed it.
+  ! A4 saved "Either party may terminate with 60 days' notice." in v2. A6 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A6 saved "Customer data stored and processed only in India." in v3. A3 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A3 saved "Agreement auto-renews 1 year." in v4. A1 wrote from its copy of v0, which lacked it, so v5 removed it.
+
+versioned writes: kept 3, lost 3, stale writes blocked 3, errors 3
+clauses covered in the final brief: 3 of 6
+6 model calls, 2206 tokens, 17s
+last error: still rate limited after 6 tries
+  - Customer data stored and processed only in India.
+  - Overdue amounts incur 2% monthly late charge.
+  - Liability limited to fees paid.
+
+=== run 3 of 5 ===
+
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 1
+clauses covered in the final brief: 1 of 6
+5 model calls, 1892 tokens, 14s
+last error: still rate limited after 6 tries
+  - Supplier liability capped at fees paid.
+  ! A6 saved "Customer data stored and processed only in India." in v1. A3 wrote from its copy of v0, which lacked it, so v2 removed it.
+  ! A3 saved "Agreement auto-renews 1 year." in v2. A4 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A4 saved "Either party may terminate with 60 days' notice." in v3. A1 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A1 saved "Customer must pay invoices within 30 days." in v4. A5 wrote from its copy of v0, which lacked it, so v5 removed it.
+
+versioned writes: kept 4, lost 2, stale writes blocked 4, errors 2
+clauses covered in the final brief: 4 of 6
+8 model calls, 2866 tokens, 21s
+last error: still rate limited after 6 tries
+  - Supplier liability capped at fees paid.
+  - Either party may terminate with 60 days' notice.
+  - Customer data stored and processed only in India.
+  - Overdue amounts incur 2% monthly late charge.
+
+=== run 4 of 5 ===
+
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 2
+clauses covered in the final brief: 1 of 6
+4 model calls, 1670 tokens, 17s
+last error: still rate limited after 6 tries
+  - Supplier liability capped at fees paid.
+  ! A3 saved "Agreement auto-renews 1 year." in v1. A2 wrote from its copy of v0, which lacked it, so v2 removed it.
+  ! A2 saved "Overdue amounts incur 2% monthly late charge." in v2. A6 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A6 saved "Customer data stored and processed only in India." in v3. A5 wrote from its copy of v0, which lacked it, so v4 removed it.
+
+versioned writes: kept 5, lost 1, stale writes blocked 9, errors 1
+clauses covered in the final brief: 5 of 6
+14 model calls, 4988 tokens, 24s
+last error: still rate limited after 6 tries
+  - Customer data stored and processed only in India.
+  - Supplier liability capped at fees paid.
+  - Agreement auto-renews 1 year.
+  - Overdue amounts incur 2% monthly late charge.
+  - Customer must pay invoices within 30 days of receipt.
+
+=== run 5 of 5 ===
+
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 1
+clauses covered in the final brief: 1 of 6
+5 model calls, 1809 tokens, 17s
+last error: still rate limited after 6 tries
+  - Late charge 2% per month on overdue amounts.
+  ! A6 saved "Customer data stored and processed only in India." in v1. A3 wrote from its copy of v0, which lacked it, so v2 removed it.
+  ! A3 saved "Agreement auto-renews 1 year." in v2. A5 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A5 saved "Supplier liability capped at fees paid." in v3. A4 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A4 saved "Either party may terminate with 60 days' notice." in v4. A2 wrote from its copy of v0, which lacked it, so v5 removed it.
+
+versioned writes: kept 5, lost 1, stale writes blocked 4, errors 1
+clauses covered in the final brief: 5 of 6
+9 model calls, 3269 tokens, 22s
+last error: still rate limited after 6 tries
+  - Customer must pay invoices within 30 days.
+  - Overdue amounts incur 2% monthly late charge.
+  - Customer data stored and processed only in India.
+  - Supplier liability limited to fees paid.
+  - Either party may terminate with 60 days' notice.
+
+=== totals over 5 runs of 6 agents, model openai/gpt-oss-20b ===
+last write wins: clauses covered 5 of 30, lines lost 25, stale writes blocked 0, errors 5
+versioned writes: clauses covered 23 of 30, lines lost 7, stale writes blocked 30, errors 7
+78 model calls, 28773 tokens in all

@@ -1,0 +1,89 @@
+
+=== run 1 of 3 ===
+
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 0
+clauses covered in the final brief: 1 of 6
+clauses dropped by accepted writes: 5
+  dropped: agent 3, version 2, clauses [1]
+  dropped: agent 2, version 3, clauses [3]
+  dropped: agent 5, version 4, clauses [2]
+  dropped: agent 6, version 5, clauses [5]
+  dropped: agent 4, version 6, clauses [6]
+6 model calls, 2488 tokens, 45s
+  - Either party may terminate with 60 days' written notice.
+  ! A1 saved "Customer shall pay invoices within 30 days of receipt." in v1. A3 wrote from its copy of v0, which lacked it, so v2 removed it.
+  ! A3 saved "This Agreement renews automatically for terms of 1 year." in v2. A2 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A2 saved "Overdue amounts attract a 2% per month late charge." in v3. A5 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A5 saved "Supplier liability limited to fees paid under Agreement." in v4. A6 wrote from its copy of v0, which lacked it, so v5 removed it.
+  ! A6 saved "Customer data stored and proces
+versioned writes: kept 6, lost 0, stale writes blocked 6, errors 0
+clauses covered in the final
+versioned writes: kept 6, lost 0, stale writes blocked 3, errors 0
+clauses covered in the final brief: 6 of 6
+clauses dropped by accepted writes: 0
+9 model calls, 5867 tokens, 1m3s
+  - Either party may terminate with 60 days' written notice.
+  - Customer shall pay invoices within 30 days of receipt.
+  - Supplier liability limited to fees paid under Agreement.
+  - Overdue amounts incur 2% monthly late charge.
+  - Agreement renews automatically for one-ye
+last write wins: kept 2, lost 4, stale writes blocked 0, errors 0
+clauses co
+last write wins: kept 2, lost 4, stale writes blocked 0, errors 0
+clauses covered in the final brief: 2 of 6
+clauses dropped by accepted writes: 5
+  dropped: agent 5, version 2, clauses [6]
+  dropped: agent 1, version 3, clauses [5]
+  dropped: agent 2, version 4, clauses [1]
+  dropped: agent 4, version 5, clauses [2]
+  dropped: agent 3, version 6, clauses [4]
+6 model calls, 2748 tokens, 1m12s
+  - Customer data stored and processed only within India.
+  - Agreement renews automatically for successive 1-year terms.
+  ! A5 saved "Supplier liability limited to fees paid under Agreement." in v2. A1 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A1 saved "Customer shall pay invoices within 30 days of receipt." in v3. A2 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A2 saved "Overdue amounts attract a 2% per month late charge." in v4. A4 wrote from its copy of v0, whi
+versioned writes: kept 6, lost 0, stale writes blocked 6, errors 0
+clauses covered in the final brief: 6 of 6
+clauses dropped by accepted writes: 0
+12 model calls, 6685 tokens
+versioned writes: kept 6, lost 0, stale writes blocked 9, errors 0
+clauses covered in the final brief: 6 of 6
+clauses dropped by accepted writes: 0
+15 model calls, 8417 tokens, 1m26s
+  - Either party may terminate with 60 days' written notice.
+  - Agreement renews automatically for successive 1-year terms.
+  - Supplier liability capped at fees paid under Agreement.
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 0
+clauses covered in the final brief: 1 of 6
+clauses dropped by accepted writes: 5
+  dropped: agent 5, version 2, clauses 
+last write wins: kept 1, lost 5, stale writes blocked 0, errors 0
+clauses covered in the final brief: 1 of 6
+clauses dropped by accepted writes: 6
+  dropped: agent 4, version 3, clauses [2 6]
+  dropped: agent 1, version 4, clauses [4]
+  dropped: agent 5, version 5, clauses [1]
+  dropped: agent 3, version 6, clauses [5 6]
+6 model calls, 2744 tokens, 59s
+  - This Agreement renews automatically for terms of 1 year.
+  ! A6 saved "Customer data stored and processed only within India." in v1. A3 wrote from its copy of v0, which lacked it, so v6 removed it.
+  ! A2 saved "Overdue amounts attract a 2% monthly late charge." in v2. A4 wrote from its copy of v0, which lacked it, so v3 removed it.
+  ! A4 saved "Either party may terminate with 60 days' written notice." in v3. A1 wrote from its copy of v0, which lacked it, so v4 removed it.
+  ! A1 saved "Customer shall pay invoices within 30 days of receipt." in v4. A5 wrote from its copy of v1, which lacked it, so v5 removed it.
+
+versioned writes: kept 4, lost 2, stale writes blocked 5, errors 2
+clauses covered in the final brief: 4 of 6
+clauses dropped by accepted writes: 0
+9 model calls, 4753 tokens, 1m14s
+last error: rate limited for 132 seconds; try later
+  - Either party may terminate with 60 days' written notice.
+  - Customer data stored and processed only within India.
+  - Overdue amounts incur 2% monthly late charge.
+  - Customer must pay invoices within 30 days of receipt.
+
+=== totals over 3 runs of 6 agents, arrival spread 10s, model openai/gpt-oss-20b, model rewrites the whole brief ===
+last write wins: clauses covered 4 of 18, lines lost 14, stale writes blocked 0, errors 0, clauses dropped by accepted writes 14
+versioned writes: clauses covered 16 of 18, lines lost 2, stale writes blocked 17, errors 2, clauses dropped by accepted writes 0
+51 model calls, 27820 tokens in all
+5 model calls, 23895 tokens in all

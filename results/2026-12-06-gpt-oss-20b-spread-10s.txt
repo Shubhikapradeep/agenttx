@@ -1,0 +1,71 @@
+
+=== run 1 of 3 ===
+
+last write wins: kept 5, lost 1, stale writes blocked 0, errors 0
+clauses covered in the final brief: 5 of 6
+6 model calls, 2351 tokens, 10s
+  - Customer data stored and processed only in India.
+  - Supplier liability capped at fees paid.
+  - Either party may terminate with 60 days' notice.
+  - Overdue amounts incur 2% monthly late charge.
+  - Agreement auto-renews yearly.
+  ! A1 saved "Customer pays invoices within 30 days of receipt." in v3. A4 wrote from its copy of v2, which lacked it, so v4 removed it.
+
+versioned writes: kept 6, lost 0, stale writes blocked 1, errors 0
+clauses covered in the final brief: 6 of 6
+7 model calls, 2532 tokens, 6s
+  - Agreement auto-renews yearly.
+  - Either party may terminate with 60 days' notice.
+  - Customer data stored and processed only in India.
+  - Customer must pay invoices within 30 days of receipt.
+  - Overdue amounts incur 2% monthly late charge.
+  - Supplier liability limited to fees paid.
+
+=== run 2 of 3 ===
+
+last write wins: kept 5, lost 1, stale writes blocked 0, errors 0
+clauses covered in the final brief: 5 of 6
+6 model calls, 2239 tokens, 10s
+  - Either party may terminate with 60 days' notice.
+  - Overdue amounts incur 2% monthly late charge.
+  - Automatically renews yearly.
+  - Supplier liability capped at fees paid.
+  - Customer data stored and processed only in India.
+  ! A1 saved "Customer must pay invoices within 30 days of receipt." in v5. A6 wrote from its copy of v4, which lacked it, so v6 removed it.
+
+versioned writes: kept 6, lost 0, stale writes blocked 0, errors 0
+clauses covered in the final brief: 6 of 6
+6 model calls, 2172 tokens, 10s
+  - Customer must pay invoices within 30 days.
+  - Either party may terminate with 60 days' written notice.
+  - Supplier liability capped at fees paid.
+  - Automatically renews for 1-year terms.
+  - Store customer data only in India.
+  - Overdue amounts incur 2% monthly late charge.
+
+=== run 3 of 3 ===
+
+last write wins: kept 5, lost 1, stale writes blocked 0, errors 0
+clauses covered in the final brief: 5 of 6
+6 model calls, 2023 tokens, 8s
+  - Supplier liability capped at fees paid.
+  - Customer data stored and processed only in India.
+  - Either party may terminate with 60 days' notice.
+  - Agreement auto-renews yearly.
+  - Customer must pay invoices within 30 days of receipt.
+  ! A2 saved "Overdue amounts incur 2% monthly late charge." in v1. A5 wrote from its copy of v0, which lacked it, so v2 removed it.
+
+versioned writes: kept 6, lost 0, stale writes blocked 4, errors 0
+clauses covered in the final brief: 6 of 6
+10 model calls, 3486 tokens, 11s
+  - Either party may terminate with 60 days' notice.
+  - Agreement auto-renews yearly.
+  - Customer must pay invoices within 30 days of receipt.
+  - Customer data stored and processed only in India.
+  - Supplier liability capped at fees paid.
+  - Overdue amounts incur 2% monthly late charge.
+
+=== totals over 3 runs of 6 agents, arrival spread 10s, model openai/gpt-oss-20b ===
+last write wins: clauses covered 15 of 18, lines lost 3, stale writes blocked 0, errors 0
+versioned writes: clauses covered 18 of 18, lines lost 0, stale writes blocked 5, errors 0
+41 model calls, 14803 tokens in all

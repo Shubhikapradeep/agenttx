@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents Collide: the arena</title>
+<style>
+:root{--ink:#f3e9d2;--mute:#b9a98a;--gold:#e9b44c;--ember:#e0673a;--moss:#7fb685;--wall:#6b5b45;--card:#1a1612cc;--line:#ffffff1c}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;color:var(--ink);font:15px/1.5 "Iowan Old Style",Georgia,"Times New Roman",serif;
+ background:radial-gradient(1200px 700px at 50% 108%,#b4542a55,transparent 70%),radial-gradient(900px 600px at 15% -10%,#2f5a4455,transparent 70%),linear-gradient(#14110d,#1d1a14 55%,#2a1f16);
+ -webkit-font-smoothing:antialiased}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+main{position:relative;max-width:1240px;margin:auto;padding:28px 22px 60px}
+header{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;justify-content:space-between}
+.kicker{letter-spacing:.34em;text-transform:uppercase;color:var(--gold);font-size:11px}
+h1{font-size:clamp(34px,6vw,64px);font-weight:600;letter-spacing:.02em;line-height:1;margin-top:6px}
+h1 span{color:var(--gold)}
+.sub{color:var(--mute);max-width:560px;margin-top:10px}
+.rules{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rule{border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:12px;padding:9px 14px;cursor:pointer;font:inherit;text-align:left;max-width:210px;transition:.2s}
+.rule b{display:block;color:var(--ink);font-weight:600;font-size:14px}.rule small{font-size:12px}
+.rule[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 3px #e9b44c24;color:var(--ink)}
+#go{font:600 15px/1 inherit;letter-spacing:.12em;text-transform:uppercase;color:#1a1208;background:linear-gradient(#f0c565,#d99a2b);border:0;border-radius:12px;padding:15px 22px;cursor:pointer;box-shadow:0 8px 24px #e9b44c33}
+#go:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.how{margin-top:22px;display:grid;grid-template-columns:minmax(220px,1fr) 3fr;gap:16px;align-items:stretch}
+@media(max-width:940px){.how{grid-template-columns:1fr}}
+.goal{background:linear-gradient(135deg,#e9b44c2e,#e0673a22);border:1px solid #e9b44c66;border-radius:16px;padding:14px 16px;font-size:14px}
+.goal b{display:block;color:var(--gold);letter-spacing:.2em;text-transform:uppercase;font-size:11px;margin-bottom:4px}
+.how ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:940px){.how ol{grid-template-columns:1fr 1fr}}
+.how li{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;gap:10px;font-size:13px;color:var(--mute)}
+.how li i{flex:none;width:24px;height:24px;border-radius:50%;color:#1a1208;font:700 13px/24px sans-serif;text-align:center;font-style:normal}
+.how li b{display:block;color:var(--ink);font-size:14px}
+.scroll{transition:transform .75s cubic-bezier(.45,.05,.3,1)}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:20px;margin-top:26px}
+@media(max-width:940px){.grid{grid-template-columns:1fr}}
+.stage{background:radial-gradient(circle at 50% 45%,#ffffff0a,transparent 65%),var(--card);border:1px solid var(--line);border-radius:24px;padding:10px;backdrop-filter:blur(6px)}
+svg{width:100%;height:auto;display:block}
+.side{display:flex;flex-direction:column;gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.box h3{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:10px}
+.score{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.score b{display:block;font-size:34px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.score span{font-size:11px;color:var(--mute);letter-spacing:.08em;text-transform:uppercase}
+#log{max-height:300px;overflow:auto;font-size:13.5px;display:flex;flex-direction:column;gap:6px}
+#log div{padding-left:10px;border-left:3px solid var(--c,#fff3);color:#e7dcc3}
+#log div.bad{color:#ff9d80}
+#fallen div{color:#ff9d80;text-decoration:line-through;text-decoration-color:#ff9d8099;padding:3px 0;font-size:13.5px}
+#fallen em{color:var(--mute);font-style:normal;font-size:13px}
+.legend{color:var(--mute);font-size:12.5px;margin-top:10px;display:flex;flex-wrap:wrap;gap:14px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.t{transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+.pulse{animation:pulse 1.1s ease-out forwards}
+@keyframes pulse{from{r:20;opacity:.9}to{r:80;opacity:0}}
+.bonk{animation:bonk .5s}
+@keyframes bonk{20%{transform:translate(var(--bx),var(--by))}60%{transform:translate(calc(var(--bx)*-.3),calc(var(--by)*-.3))}}
+.flag{animation:rise .5s}
+@keyframes rise{from{transform:translateY(8px);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+ <header>
+  <div>
+   <div class="kicker">AgentTx · live match</div>
+   <h1>Agents <span>Collide</span></h1>
+   <p class="sub">Tributes enter the arena to write one shared document. Walls turn back anyone working from an old copy. Watch who survives the round, then change the rules and go again.</p>
+  </div>
+  <div class="rules" role="group" aria-label="Rules of the games">
+   <button class="rule" data-m="none" aria-pressed="false"><b>No walls</b><small>Last to write wins. Lines get trampled.</small></button>
+   <button class="rule" data-m="version" aria-pressed="true"><b>Walls</b><small>Old copies are turned back at the gate.</small></button>
+   <button class="rule" data-m="claims" aria-pressed="false"><b>The pen</b><small>Plant a flag; one tribute writes at a time.</small></button>
+   <button id="go">Begin the games</button>
+  </div>
+ </header>
+ <section class="how" aria-label="How to play">
+  <div class="goal"><b>The goal</b>Every tribute has one line to add to the shared document in the middle. <u>Win = all lines are still there when the round ends.</u></div>
+  <ol>
+   <li><i style="background:#ffb627">1</i><span><b>Fetch</b>a tribute grabs a copy of the document</span></li>
+   <li><i style="background:#4cc9f0">2</i><span><b>Think</b>and adds its own line to that copy</span></li>
+   <li><i style="background:#7bd96a">3</i><span><b>Deliver</b>and carries the whole copy back to the middle</span></li>
+   <li><i style="background:#ff5d73">4</i><span><b>Collide</b>if someone delivered first, a stale copy erases their line, unless the wall turns it back</span></li>
+  </ol>
+ </section>
+ <div class="grid">
+  <section class="stage"><svg id="arena" viewBox="0 0 760 760" role="img" aria-label="The arena"></svg></section>
+  <aside class="side">
+   <div class="box"><h3>The round</h3>
+    <div class="score"><div><b id="kept">0</b><span>lines alive</span></div><div><b id="fell" style="color:#ff8a66">0</b><span>fallen</span></div><div><b id="walls">0</b><span>walls hit</span></div></div>
+    <div class="legend"><span><i style="background:#ffb627"></i>fetched a copy</span><span><i style="background:#7bd96a"></i>delivered</span><span><i style="background:#ff8a66"></i>line erased</span><span><i style="background:#8aa4d6"></i>turned back by the wall</span></div>
+   </div>
+   <div class="box"><h3>What happened</h3><div id="log"><span style="color:var(--mute)">Choose the rules and begin.</span></div></div>
+   <div class="box"><h3>Fallen lines</h3><div id="fallen"><em>None yet.</em></div></div>
+  </aside>
+ </div>
+</main>
+<script>
+const NS='http://www.w3.org/2000/svg',svg=document.getElementById('arena'),C=380;
+const $=id=>document.getElementById(id);
+function s(tag,attrs,parent=svg,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;parent.append(e);return e}
+const PAL=['#ff5d73','#ffb627','#2ec4b6','#4cc9f0','#b388ff','#7bd96a','#ff8fab','#f9844a','#90e0ef','#c77dff','#ffd166','#06d6a0'];
+const color=i=>PAL[i%PAL.length];
+let mode='version',lastId=0,pos=[],nodes=[],seenFall=new Set(),seenEv=0,logged=0,busy=false;
+
+function ground(){
+ svg.replaceChildren();
+ const defs=s('defs',{});
+ const g=s('radialGradient',{id:'floor'},defs);s('stop',{offset:'0','stop-color':'#4a3a26'},g);s('stop',{offset:'.7','stop-color':'#2b2318'},g);s('stop',{offset:'1','stop-color':'#1b150d'},g);
+ const w=s('linearGradient',{id:'stone',x1:0,y1:0,x2:1,y2:1},defs);s('stop',{offset:'0','stop-color':'#8a7656'},w);s('stop',{offset:'1','stop-color':'#4b3f2e'},w);
+ s('circle',{cx:C,cy:C,r:352,fill:'url(#stone)'});
+ s('circle',{cx:C,cy:C,r:336,fill:'url(#floor)'});
+ for(let i=0;i<60;i++){const a=i/60*Math.PI*2;s('line',{x1:C+Math.cos(a)*336,y1:C+Math.sin(a)*336,x2:C+Math.cos(a)*352,y2:C+Math.sin(a)*352,stroke:'#2b2318','stroke-width':2})}
+ for(let r of [270,200,130]) s('circle',{cx:C,cy:C,r,fill:'none',stroke:'#ffffff0d','stroke-width':1,'stroke-dasharray':'3 9'});
+ if(mode!=='none') s('circle',{cx:C,cy:C,r:112,fill:'none',stroke:'#c9b48a','stroke-width':6,'stroke-dasharray':mode==='version'?'46 12':'0'},svg).setAttribute('opacity','.55');
+ if(mode!=='none') s('text',{x:C,y:C-120,'text-anchor':'middle',fill:'#c9b48a','font-size':10.5,'letter-spacing':'.3em'},svg,mode==='version'?'THE WALL':'THE PEN');
+ s('circle',{cx:C,cy:C,r:98,fill:'#120e09',stroke:'#e9b44c55','stroke-width':1.5});
+ s('text',{x:C,y:C-62,'text-anchor':'middle',fill:'#e9b44c','font-size':11,'letter-spacing':'.3em'},svg,'THE DOCUMENT');
+}
+function place(n){pos=[];for(let i=0;i<n;i++){const a=-Math.PI/2+i/n*Math.PI*2;pos.push([C+Math.cos(a)*245,C+Math.sin(a)*245,a])}}
+function drawTributes(m){
+ nodes=m.agents.map((t,i)=>{
+  const [x,y,a]=pos[i];const g=s('g',{class:'t',transform:`translate(${x} ${y})`});
+  const halo=s('circle',{r:30,fill:color(i),opacity:.18},g);
+  s('circle',{r:21,fill:'#17120c',stroke:color(i),'stroke-width':3},g);
+  s('text',{'text-anchor':'middle',y:5,fill:color(i),'font-size':15,'font-weight':700},g,t.name[0]);
+  s('text',{'text-anchor':'middle',y:48,fill:'#f3e9d2','font-size':12},g,t.name);
+  const tag=s('text',{'text-anchor':'middle',y:62,fill:'#b9a98a','font-size':10.5},g,'waiting');
+  return {g,halo,tag,a,x,y,state:''}
+ });
+}
+function carry(i,kind){
+ const n=nodes[i];if(!n)return;
+ const wx=C+Math.cos(n.a)*128,wy=C+Math.sin(n.a)*128,col=color(i);
+ const g=s('g',{class:'scroll'});s('rect',{x:-13,y:-9,width:26,height:18,rx:5,fill:col,stroke:'#fff8',"stroke-width":1.5},g);
+ s('line',{x1:-7,y1:-3,x2:7,y2:-3,stroke:'#0006','stroke-width':1.6},g);s('line',{x1:-7,y1:3,x2:3,y2:3,stroke:'#0006','stroke-width':1.6},g);
+ const from=kind==='fetch'?[C,C]:[n.x,n.y],to=kind==='fetch'?[n.x,n.y]:kind==='deliver'?[C,C]:[wx,wy];
+ g.style.transform=`translate(${from[0]}px,${from[1]}px)`;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{g.style.transform=`translate(${to[0]}px,${to[1]}px)`}));
+ if(kind==='bounce'){setTimeout(()=>{const x=s('text',{x:wx,y:wy-14,'text-anchor':'middle','font-size':22,fill:'#ff5d73','font-weight':700},svg,'✕');setTimeout(()=>x.remove(),700);g.style.transform=`translate(${n.x}px,${n.y}px)`},780)}
+ setTimeout(()=>g.remove(),kind==='bounce'?1700:900);
+}
+function banner(ok,text,sub){
+ const g=s('g',{});s('rect',{x:120,y:14,width:520,height:96,rx:22,fill:'#0d0a07',opacity:.9,stroke:ok?'#7bd96a':'#ff5d73','stroke-width':3},g);
+ s('text',{x:C,y:56,'text-anchor':'middle','font-size':30,'font-weight':700,fill:ok?'#7bd96a':'#ff8a66'},g,text);
+ s('text',{x:C,y:88,'text-anchor':'middle','font-size':15,fill:'#f3e9d2'},g,sub);
+}
+function say(text,i,bad){const l=$('log');if(l.firstElementChild?.tagName==='SPAN')l.replaceChildren();const d=document.createElement('div');d.textContent=text;if(i!=null)d.style.setProperty('--c',color(i));if(bad)d.className='bad';l.append(d);l.scrollTop=1e9}
+function boom(x,y){const c=s('circle',{cx:x,cy:y,r:20,fill:'none',stroke:'#ff8a66','stroke-width':3,class:'pulse'});setTimeout(()=>c.remove(),1200)}
+function flag(i){const n=nodes[i];if(!n||n.flag)return;n.flag=s('text',{x:n.x,y:n.y-34,'text-anchor':'middle','font-size':16,class:'flag'},svg,'⚑');n.flag.setAttribute('fill','#e9b44c')}
+function unflag(i){const n=nodes[i];if(n?.flag){n.flag.remove();n.flag=null}}
+function setTag(i,txt,fill){const n=nodes[i];n.tag.textContent=txt;n.tag.setAttribute('fill',fill||'#b9a98a')}
+function bonk(i){const n=nodes[i],g=n.g;g.style.setProperty('--bx',Math.cos(n.a)*14+'px');g.style.setProperty('--by',Math.sin(n.a)*14+'px');g.classList.remove('bonk');void g.getBoundingClientRect();g.classList.add('bonk')}
+
+function render(st){
+ const m=st.match;if(!m){return}
+ if(m.id!==lastId){lastId=m.id;mode=m.mode;[...document.querySelectorAll('.rule')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  ground();place(m.agents.length);drawTributes(m);seenFall=new Set();seenEv=0;$('log').replaceChildren();$('fallen').innerHTML='<em>None yet.</em>';
+  document.querySelectorAll('.docline').forEach(e=>e.remove());say('The gates open. '+m.agents.length+' tributes enter. Rules: '+({none:'no walls',version:'walls',claims:'the pen'})[mode]+'.')}
+ const idx=Object.fromEntries(m.agents.map((t,i)=>[t.name,i]));
+ const wrote=new Set(),walls=m.doc?0:0;let hit=0;
+ for(const e of st.events){if(e.op==='stale'||e.op==='claim_denied')hit+=e.op==='stale'?1:0;if(e.op==='write')wrote.add(e.agent)}
+ // new events, narrated once
+ for(;seenEv<st.events.length;seenEv++){
+  const e=st.events[seenEv],i=idx[e.agent];if(i==null)continue;const n=nodes[i];
+  if(e.op==='read'){carry(i,'fetch');setTag(i,'fetched v'+e.version,'#e9b44c');n.halo.setAttribute('opacity',.32)}
+  else if(e.op==='write'){carry(i,'deliver');setTag(i,'delivered ✓','#7bd96a');n.halo.setAttribute('opacity',.5);unflag(i);say(`${e.agent} lays down "${m.agents[i].fact}" (v${e.now}).`,i)}
+  else if(e.op==='stale'){carry(i,'bounce');setTag(i,'turned back ✕','#8aa4d6');bonk(i);say(`${e.agent} hits the wall: the document moved on to v${e.now} while they were working. They go back for a fresh look.`,i)}
+  else if(e.op==='claim'){setTag(i,'holds the pen','#e9b44c');flag(i);say(`${e.agent} plants the flag and takes the pen.`,i)}
+  else if(e.op==='claim_denied'){setTag(i,'waits their turn','#b9a98a')}
+ }
+ // fallen lines: written, but no longer in the document
+ let fell=0;const facts=st.doc.facts||[];
+ for(const t of m.agents){const i=idx[t.name];if(wrote.has(t.name)&&!facts.includes(t.fact)){fell++;
+   if(!seenFall.has(t.name)){seenFall.add(t.name);const n=nodes[i];setTag(i,'line erased ✕','#ff8a66');n.halo.setAttribute('fill','#ff8a66');boom(n.x,n.y);
+    say(`A cannon sounds. "${t.fact}" (${t.name}) was trampled by a later write and is gone.`,i,true);
+    if($('fallen').firstElementChild?.tagName==='EM')$('fallen').replaceChildren();const d=document.createElement('div');d.textContent=`${t.fact}  ·  ${t.name}`;$('fallen').append(d)}}}
+ document.querySelectorAll('.docline').forEach(e=>e.remove());
+ facts.slice(-9).forEach((f,k,arr)=>{const owner=m.agents.findIndex(t=>t.fact===f);const y=C-40+k*(78/Math.max(arr.length,1))+ (arr.length<5?10:0);
+  const t=s('text',{x:C,y:Math.min(C+88,y+12),'text-anchor':'middle','font-size':arr.length>6?10:11.5,class:'docline'},svg,f.length>30?f.slice(0,29)+'…':f);t.setAttribute('fill',owner>=0?color(owner):'#f3e9d2')});
+ $('kept').textContent=facts.length;$('fell').textContent=fell;$('walls').textContent=hit;
+ $('go').disabled=m.running;$('go').textContent=m.running?'The games are on':'Begin again';
+ if(!m.running&&!st._ended){st._ended=1;if(logged!==m.id){logged=m.id;banner(!fell,fell?`ONLY ${facts.length} OF ${m.agents.length} SURVIVED`:`ALL ${facts.length} LINES SURVIVED`,fell?`${fell} lines were erased by stale copies`:'nobody lost work. The rules held.');say(fell?`The round ends. ${facts.length} lines survived, ${fell} fell.`:`The round ends. All ${facts.length} lines survived.`,null,!!fell)}}
+}
+async function poll(){try{const r=await fetch('/arena/state');render(await r.json())}catch(e){}}
+$('go').onclick=async()=>{if(busy)return;busy=true;try{const r=await fetch('/arena/start?agents=6&mode='+mode,{method:'POST'});if(!r.ok)say('A match is already running.')}finally{busy=false;poll()}};
+document.querySelectorAll('.rule').forEach(b=>b.onclick=()=>{if($('go').disabled)return;mode=b.dataset.m;document.querySelectorAll('.rule').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ground();place(6);drawTributes({agents:['Ash','Briar','Cinder','Dusk','Ember','Flint'].map(n=>({name:n,fact:''}))});
+setInterval(poll,350);poll();
+</script>

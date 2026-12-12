@@ -17,6 +17,7 @@ h1 em{font-style:normal;background:linear-gradient(transparent 62%,#d6f26a 62%)}
 .controls{display:flex;gap:10px;align-items:center}
 .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
 .seg button{border:0;background:none;font:inherit;padding:7px 13px;border-radius:8px;cursor:pointer;color:var(--mute)}
+[hidden]{display:none!important}
 .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
 #go{font:inherit;font-weight:650;background:var(--ink);color:#fff;border:0;border-radius:12px;padding:13px 22px;cursor:pointer;box-shadow:0 6px 18px #14130f2b}
 #go:disabled{opacity:.45;cursor:default}
@@ -73,7 +74,7 @@ pre span{color:#d6f26a}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <main>
- <nav><div class="logo"></div>AgentTx<span class="note">Scripted agents · no model running</span></nav>
+ <nav><div class="logo"></div>AgentTx<span class="note" id="note">Scripted agents · no model running</span></nav>
  <header>
   <div><h1>Your agents are <em>deleting</em> each other’s work.</h1>
   <p class="sub">Several agents share one document. Here is how work disappears without a single error, and how a version number stops it.</p></div>
@@ -84,7 +85,7 @@ pre span{color:#d6f26a}
   <div class="nav"><button id="back">Back</button><button id="next" class="primary">Next</button><div class="dots"></div></div>
  </section>
  <div class="act" id="crowd"><div><h2>Now do it with a crowd.</h2><p>Same document, many agents at once, against both stores.</p></div>
-  <div class="controls"><div class="seg" role="group" aria-label="Number of agents"></div><button id="go">Run the race</button></div></div>
+  <div class="controls"><div class="seg" id="kind" role="group" aria-label="Kind of agent" hidden></div><div class="seg" role="group" aria-label="Number of agents"></div><button id="go">Run the race</button></div></div>
  <section class="panel" id="naive"></section>
  <section class="panel" id="versioned"></section>
  <div class="legend"><span style="--c:#3e63dd55">thinking</span><span style="--c:#12a594">saved</span><span style="--c:#e5484d">saved, then silently overwritten</span><span style="--c:#f5a623">stale write blocked, retrying</span></div>
@@ -92,11 +93,11 @@ pre span{color:#d6f26a}
 <script>
 const titles={naive:["Last write wins","What happens with no protection"],versioned:["Versioned writes","Stale writes are refused and retried"]};
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-function shell(id,agents){
+function shell(id,agents,model){
  const root=document.getElementById(id);root.replaceChildren();
  const head=el('div','head'),t=el('div');t.append(el('h2',null,titles[id][0]),el('p',null,titles[id][1]));head.append(t);
  const stats=el('div','stats'),num={};
- for(const [k,label] of [['kept','facts kept'],['lost','facts lost'],['blocked','writes blocked']]){const s=el('div','stat');num[k]=el('b',null,'–');s.append(num[k],el('span',null,label));stats.append(s)}
+ for(const [k,label] of [['kept','lines kept'],['lost','lines lost'],['blocked','writes blocked'],...(model?[['covered','clauses covered']]:[])]){const s=el('div','stat');num[k]=el('b',null,'–');s.append(num[k],el('span',null,label));stats.append(s)}
  head.append(stats);root.append(head);
  const body=el('div','body'),trace=el('div','trace'),lanes=el('div','lanes'),tracks=[];
  for(let i=0;i<agents;i++){const lane=el('div','lane'),track=el('div','track');lane.append(el('div','who','A'+(i+1)),track);lanes.append(lane);tracks.push(track)}
@@ -112,8 +113,8 @@ function report(ui,list){
  const ol=el('ol');for(const i of list)ol.append(el('li',null,i.summary));box.append(ol);ui.root.append(box);
 }
 function play(id,r){
- const ui=shell(id,r.agents),end=Math.max(...r.events.map(e=>e.ms),1),length=location.hash==='#final'?1:Math.min(9000,3500+r.agents*350),open=[],saved=new Map(),names=[];
- r.events.forEach(e=>{if(!names[e.agent]){names[e.agent]=e.fact;slot(ui,e.fact)}});
+ const ui=shell(id,r.agents,r.mode==='model'),end=Math.max(...r.events.map(e=>e.ms),1),length=location.hash==='#final'?1:Math.min(9000,3500+r.agents*350),open=[],saved=new Map(),names=[];
+ r.events.forEach(e=>{if(e.kind==='saved'&&!names[e.agent]){names[e.agent]=e.fact;slot(ui,e.fact)}});
  let next=0,blocked=0,start;
  const pct=ms=>ms/end*100;
  return new Promise(done=>{function frame(now){
@@ -132,7 +133,7 @@ function play(id,r){
   for(const o of open)if(o)o.s.style.width=pct(t-o.from)+'%';
   ui.cursor.style.left=pct(t)+'%';
   if(t<end)return requestAnimationFrame(frame);
-  ui.cursor.remove();ui.num.kept.textContent=r.kept;ui.num.lost.textContent=r.lost;ui.num.blocked.textContent=r.rejected;
+  ui.cursor.remove();ui.num.kept.textContent=r.kept;ui.num.lost.textContent=r.lost;ui.num.blocked.textContent=r.rejected;if(ui.num.covered)ui.num.covered.textContent=r.covered+' of '+r.agents;
   ui.num.kept.style.color=r.lost?'':'var(--good)';ui.num.lost.style.color=r.lost?'var(--bad)':'var(--good)';report(ui,r.incidents);done();
  }requestAnimationFrame(frame)});
 }
@@ -170,16 +171,23 @@ back.onclick=()=>show(at-1);
 next.onclick=()=>at<steps.length-1?show(at+1):document.getElementById('crowd').scrollIntoView({behavior:'smooth'});
 addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(at+1);if(e.key==='ArrowLeft')show(at-1)});
 show(+(location.hash.match(/^#step(\d)$/)?.[1]||1)-1);
-let agents=6;
+let agents=6,kind='scripted',modelName=null;
 const seg=document.querySelector('.seg'),go=document.getElementById('go');
 for(const n of [4,6,8,12]){const b=el('button',null,n+' agents');b.setAttribute('aria-pressed',n===agents);b.onclick=()=>{agents=n;[...seg.children].forEach(c=>c.setAttribute('aria-pressed',c===b));if(!go.disabled)idle()};seg.append(b)}
-function idle(){for(const id of ['naive','versioned'])shell(id,agents)}
+function idle(){for(const id of ['naive','versioned'])shell(id,agents,kind==='model')}
 async function race(){
  go.disabled=true;
- try{const res=await fetch('/run?agents='+agents);const d=await res.json();await Promise.all([play('naive',d.naive),play('versioned',d.versioned)]);go.textContent='Run it again'}
- catch(e){go.textContent='Server not reachable. Retry'}
+ try{const res=await fetch('/run?agents='+agents+(kind==='model'?'&mode=model':''));if(!res.ok)throw new Error(await res.text());const d=await res.json();await Promise.all([play('naive',d.naive),play('versioned',d.versioned)]);go.textContent='Run it again'}
+ catch(e){go.textContent=kind==='model'?'Model run failed. Retry':'Server not reachable. Retry'}
  finally{go.disabled=false}
 }
+const note=document.getElementById('note'),kindBox=document.getElementById('kind');
+function setKind(k){kind=k;[...kindBox.children].forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===k));
+ note.textContent=k==='model'?'Real model agents: '+modelName+'. Takes about 30 seconds':'Scripted agents · no model running';
+ go.textContent='Run the race';idle()}
+fetch('/mode').then(r=>r.json()).then(m=>{if(!m.model)return;modelName=m.model;
+ for(const [k,label] of [['scripted','Scripted'],['model','Model: '+m.model]]){const b=el('button',null,label);b.dataset.k=k;b.setAttribute('aria-pressed',k===kind);b.onclick=()=>{if(!go.disabled)setKind(k)};kindBox.append(b)}
+ kindBox.hidden=false}).catch(()=>{});
 go.onclick=race;idle();if(['#run','#final'].includes(location.hash))race();
 </script>
 </html>
