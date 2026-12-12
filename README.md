@@ -13,7 +13,7 @@ Several agents read one document, think, then write it back. With last-write-win
 - **Kill switch:** stop an agent and every later write from it is refused.
 - **Trace:** who read and wrote what, in order, including refusals and holds.
 - **MCP server:** `agenttx -mcp -url http://127.0.0.1:8090 -agent NAME` gives a coding agent tools to read, write, append, claim, release and check an approval.
-- **Agents Collide** (`/arena`): scripted agents race through the real service under three rule sets (no walls, walls, the pen) and you watch who survives.
+- **Agents Collide** (`/arena`): scripted agents race through the real service under four rule sets (no walls, walls, the pen, the gatekeeper) and you watch who survives.
 - **Model agents:** `-model` runs real LLM agents (any OpenAI-compatible endpoint) against both stores; `-serve` lets the page run them.
 
 ## Run
@@ -52,4 +52,4 @@ Concurrency control for agents is an active research area (for example CoAgent, 
 - [ ] Persist the service's documents with the existing log
 - [ ] Merge non-conflicting writes instead of refusing them
 - [ ] Rewind and replay in the dashboard
-- [ ] Approvals and claims in the arena UI
+- [x] Approvals and claims in the arena UI (gatekeeper rule, stop a tribute by clicking it)

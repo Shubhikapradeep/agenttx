@@ -45,6 +45,13 @@ svg{width:100%;height:auto;display:block}
 #log div{padding-left:10px;border-left:3px solid var(--c,#fff3);color:#e7dcc3}
 #log div.bad{color:#ff9d80}
 #fallen div{color:#ff9d80;text-decoration:line-through;text-decoration-color:#ff9d8099;padding:3px 0;font-size:13.5px}
+#held .req{border:1px solid #ff5d7366;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:13.5px}
+#held .req ul{margin:6px 0 8px 18px;color:#ff9d80}
+#held .req button{font:600 13px/1 inherit;border-radius:9px;padding:8px 12px;cursor:pointer;border:0;margin-right:6px}
+#held .ok{background:#7bd96a;color:#10200c}#held .no{background:#ff5d73;color:#2a0a0f}
+#held .done{color:var(--mute);font-size:13px;margin-bottom:6px}
+.m{color:var(--mute);font-style:normal;font-size:13px}
+.t{cursor:pointer}
 #fallen em{color:var(--mute);font-style:normal;font-size:13px}
 .legend{color:var(--mute);font-size:12.5px;margin-top:10px;display:flex;flex-wrap:wrap;gap:14px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
@@ -68,6 +75,7 @@ svg{width:100%;height:auto;display:block}
    <button class="rule" data-m="none" aria-pressed="false"><b>No walls</b><small>Last to write wins. Lines get trampled.</small></button>
    <button class="rule" data-m="version" aria-pressed="true"><b>Walls</b><small>Old copies are turned back at the gate.</small></button>
    <button class="rule" data-m="claims" aria-pressed="false"><b>The pen</b><small>Plant a flag; one tribute writes at a time.</small></button>
+   <button class="rule" data-m="gate" aria-pressed="false"><b>The gatekeeper</b><small>Walls, plus a rogue. Deleting lines needs your OK.</small></button>
    <button id="go">Begin the games</button>
   </div>
  </header>
@@ -86,7 +94,9 @@ svg{width:100%;height:auto;display:block}
    <div class="box"><h3>The round</h3>
     <div class="score"><div><b id="kept">0</b><span>lines alive</span></div><div><b id="fell" style="color:#ff8a66">0</b><span>fallen</span></div><div><b id="walls">0</b><span>walls hit</span></div></div>
     <div class="legend"><span><i style="background:#ffb627"></i>fetched a copy</span><span><i style="background:#7bd96a"></i>delivered</span><span><i style="background:#ff8a66"></i>line erased</span><span><i style="background:#8aa4d6"></i>turned back by the wall</span></div>
+    <p class="m" style="margin-top:8px">Click a tribute during a match to stop it: its later writes are refused.</p>
    </div>
+   <div class="box" id="gatebox" hidden><h3>At the gate</h3><div id="held"><em class="m">Nothing waiting. If a tribute tries to delete lines, you decide here.</em></div></div>
    <div class="box"><h3>What happened</h3><div id="log"><span style="color:var(--mute)">Choose the rules and begin.</span></div></div>
    <div class="box"><h3>Fallen lines</h3><div id="fallen"><em>None yet.</em></div></div>
   </aside>
@@ -98,7 +108,7 @@ const $=id=>document.getElementById(id);
 function s(tag,attrs,parent=svg,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;parent.append(e);return e}
 const PAL=['#ff5d73','#ffb627','#2ec4b6','#4cc9f0','#b388ff','#7bd96a','#ff8fab','#f9844a','#90e0ef','#c77dff','#ffd166','#06d6a0'];
 const color=i=>PAL[i%PAL.length];
-let mode='version',lastId=0,pos=[],nodes=[],seenFall=new Set(),seenEv=0,logged=0,busy=false;
+let heldNow=new Set(),approvedBy='',running=false,mode='version',lastId=0,pos=[],nodes=[],seenFall=new Set(),seenEv=0,logged=0,busy=false;
 
 function ground(){
  svg.replaceChildren();
@@ -109,8 +119,8 @@ function ground(){
  s('circle',{cx:C,cy:C,r:336,fill:'url(#floor)'});
  for(let i=0;i<60;i++){const a=i/60*Math.PI*2;s('line',{x1:C+Math.cos(a)*336,y1:C+Math.sin(a)*336,x2:C+Math.cos(a)*352,y2:C+Math.sin(a)*352,stroke:'#2b2318','stroke-width':2})}
  for(let r of [270,200,130]) s('circle',{cx:C,cy:C,r,fill:'none',stroke:'#ffffff0d','stroke-width':1,'stroke-dasharray':'3 9'});
- if(mode!=='none') s('circle',{cx:C,cy:C,r:112,fill:'none',stroke:'#c9b48a','stroke-width':6,'stroke-dasharray':mode==='version'?'46 12':'0'},svg).setAttribute('opacity','.55');
- if(mode!=='none') s('text',{x:C,y:C-120,'text-anchor':'middle',fill:'#c9b48a','font-size':10.5,'letter-spacing':'.3em'},svg,mode==='version'?'THE WALL':'THE PEN');
+ if(mode!=='none') s('circle',{cx:C,cy:C,r:112,fill:'none',stroke:'#c9b48a','stroke-width':6,'stroke-dasharray':mode==='claims'?'0':'46 12'},svg).setAttribute('opacity','.55');
+ if(mode!=='none') s('text',{x:C,y:C-120,'text-anchor':'middle',fill:'#c9b48a','font-size':10.5,'letter-spacing':'.3em'},svg,({version:'THE WALL',claims:'THE PEN',gate:'THE GATE'})[mode]);
  s('circle',{cx:C,cy:C,r:98,fill:'#120e09',stroke:'#e9b44c55','stroke-width':1.5});
  s('text',{x:C,y:C-62,'text-anchor':'middle',fill:'#e9b44c','font-size':11,'letter-spacing':'.3em'},svg,'THE DOCUMENT');
 }
@@ -123,7 +133,10 @@ function drawTributes(m){
   s('text',{'text-anchor':'middle',y:5,fill:color(i),'font-size':15,'font-weight':700},g,t.name[0]);
   s('text',{'text-anchor':'middle',y:48,fill:'#f3e9d2','font-size':12},g,t.name);
   const tag=s('text',{'text-anchor':'middle',y:62,fill:'#b9a98a','font-size':10.5},g,'waiting');
-  return {g,halo,tag,a,x,y,state:''}
+  g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Stop '+t.name);
+  const stop=()=>{if(!running||n.stopped)return;n.stopped=true;fetch('/v1/agents/'+encodeURIComponent(t.name)+'/stop',{method:'POST'});setTag(i,'stopping…','#ff8a66')};
+  g.onclick=stop;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();stop()}};
+  const n={g,halo,tag,a,x,y,state:''};return n
  });
 }
 function carry(i,kind){
@@ -152,34 +165,55 @@ function bonk(i){const n=nodes[i],g=n.g;g.style.setProperty('--bx',Math.cos(n.a)
 function render(st){
  const m=st.match;if(!m){return}
  if(m.id!==lastId){lastId=m.id;mode=m.mode;[...document.querySelectorAll('.rule')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
-  ground();place(m.agents.length);drawTributes(m);seenFall=new Set();seenEv=0;$('log').replaceChildren();$('fallen').innerHTML='<em>None yet.</em>';
-  document.querySelectorAll('.docline').forEach(e=>e.remove());say('The gates open. '+m.agents.length+' tributes enter. Rules: '+({none:'no walls',version:'walls',claims:'the pen'})[mode]+'.')}
+  ground();place(m.agents.length);drawTributes(m);seenFall=new Set();seenEv=0;heldNow=new Set();approvedBy='';$('log').replaceChildren();$('fallen').innerHTML='<em>None yet.</em>';
+  document.querySelectorAll('.docline').forEach(e=>e.remove());$('gatebox').hidden=mode!=='gate';$('held').innerHTML='<em class="m">Nothing waiting. If a tribute tries to delete lines, you decide here.</em>';
+  say('The gates open. '+m.agents.length+' tributes enter. Rules: '+({none:'no walls',version:'walls',claims:'the pen',gate:'walls and a gatekeeper (you)'})[mode]+'.');
+  if(m.rogue)say(`Somewhere among them is a rogue. Watch for a request to delete lines.`)}
+ running=m.running;
  const idx=Object.fromEntries(m.agents.map((t,i)=>[t.name,i]));
  const wrote=new Set(),walls=m.doc?0:0;let hit=0;
- for(const e of st.events){if(e.op==='stale'||e.op==='claim_denied')hit+=e.op==='stale'?1:0;if(e.op==='write')wrote.add(e.agent)}
+ for(const e of st.events){if(e.op==='stale'||e.op==='claim_denied')hit+=e.op==='stale'?1:0;if(e.op==='write'||e.op==='approved')wrote.add(e.agent)}
  // new events, narrated once
  for(;seenEv<st.events.length;seenEv++){
   const e=st.events[seenEv],i=idx[e.agent];if(i==null)continue;const n=nodes[i];
   if(e.op==='read'){carry(i,'fetch');setTag(i,'fetched v'+e.version,'#e9b44c');n.halo.setAttribute('opacity',.32)}
   else if(e.op==='write'){carry(i,'deliver');setTag(i,'delivered ✓','#7bd96a');n.halo.setAttribute('opacity',.5);unflag(i);say(`${e.agent} lays down "${m.agents[i].fact}" (v${e.now}).`,i)}
+  else if(e.op==='stale'&&heldNow.has(e.agent)){heldNow.delete(e.agent);unflag(i);carry(i,'bounce');setTag(i,'approval too late ✕','#8aa4d6');say(`Your approval came too late: other tributes wrote while ${e.agent} waited at the gate, so the wall refused the stale copy anyway. Nothing was deleted.`,i)}
   else if(e.op==='stale'){carry(i,'bounce');setTag(i,'turned back ✕','#8aa4d6');bonk(i);say(`${e.agent} hits the wall: the document moved on to v${e.now} while they were working. They go back for a fresh look.`,i)}
   else if(e.op==='claim'){setTag(i,'holds the pen','#e9b44c');flag(i);say(`${e.agent} plants the flag and takes the pen.`,i)}
   else if(e.op==='claim_denied'){setTag(i,'waits their turn','#b9a98a')}
+  else if(e.op==='held'){heldNow.add(e.agent);setTag(i,'waiting at the gate','#ff5d73');flag(i);say(`${e.agent} carries a "tidied" copy to the gate that deletes other tributes' lines. It is held until you decide.`,i,true)}
+  else if(e.op==='rejected'){heldNow.delete(e.agent);unflag(i);setTag(i,'turned away','#8aa4d6');say(`You turned ${e.agent} away. Nothing was deleted; ${e.agent} goes back to add their own line properly.`,i)}
+  else if(e.op==='approved'){heldNow.delete(e.agent);approvedBy=e.agent;unflag(i);setTag(i,'let through','#ff8a66');say(`You let ${e.agent} through (v${e.now}).`,i,true)}
+  else if(e.op==='stopped'){setTag(i,'stopped ■','#ff8a66');n.halo.setAttribute('opacity',.08);say(`${e.agent} was stopped. Their write was refused and they leave the arena.`,i,true)}
  }
  // fallen lines: written, but no longer in the document
  let fell=0;const facts=st.doc.facts||[];
  for(const t of m.agents){const i=idx[t.name];if(wrote.has(t.name)&&!facts.includes(t.fact)){fell++;
    if(!seenFall.has(t.name)){seenFall.add(t.name);const n=nodes[i];setTag(i,'line erased ✕','#ff8a66');n.halo.setAttribute('fill','#ff8a66');boom(n.x,n.y);
-    say(`A cannon sounds. "${t.fact}" (${t.name}) was trampled by a later write and is gone.`,i,true);
+    say(approvedBy?`A cannon sounds. "${t.fact}" (${t.name}) was deleted by the write you approved for ${approvedBy}.`:`A cannon sounds. "${t.fact}" (${t.name}) was trampled by a later write and is gone.`,i,true);
     if($('fallen').firstElementChild?.tagName==='EM')$('fallen').replaceChildren();const d=document.createElement('div');d.textContent=`${t.fact}  ·  ${t.name}`;$('fallen').append(d)}}}
  document.querySelectorAll('.docline').forEach(e=>e.remove());
  facts.slice(-9).forEach((f,k,arr)=>{const owner=m.agents.findIndex(t=>t.fact===f);const y=C-40+k*(78/Math.max(arr.length,1))+ (arr.length<5?10:0);
   const t=s('text',{x:C,y:Math.min(C+88,y+12),'text-anchor':'middle','font-size':arr.length>6?10:11.5,class:'docline'},svg,f.length>30?f.slice(0,29)+'…':f);t.setAttribute('fill',owner>=0?color(owner):'#f3e9d2')});
  $('kept').textContent=facts.length;$('fell').textContent=fell;$('walls').textContent=hit;
  $('go').disabled=m.running;$('go').textContent=m.running?'The games are on':'Begin again';
- if(!m.running&&!st._ended){st._ended=1;if(logged!==m.id){logged=m.id;banner(!fell,fell?`ONLY ${facts.length} OF ${m.agents.length} SURVIVED`:`ALL ${facts.length} LINES SURVIVED`,fell?`${fell} lines were erased by stale copies`:'nobody lost work. The rules held.');say(fell?`The round ends. ${facts.length} lines survived, ${fell} fell.`:`The round ends. All ${facts.length} lines survived.`,null,!!fell)}}
+ const stoppedN=new Set(st.events.filter(e=>e.op==='stopped').map(e=>e.agent)).size;
+ if(!m.running&&!st._ended){st._ended=1;if(logged!==m.id){logged=m.id;banner(!fell,fell?`ONLY ${facts.length} OF ${m.agents.length} SURVIVED`:`ALL ${facts.length} LINES SURVIVED`,!fell&&stoppedN?`nobody lost work. ${stoppedN} tribute${stoppedN>1?'s were':' was'} stopped before writing.`:fell?(approvedBy?`${fell} line${fell>1?'s were':' was'} deleted by a write you approved`:`${fell} line${fell>1?'s were':' was'} erased by stale copies`):'nobody lost work. The rules held.');say(fell?`The round ends. ${facts.length} line${facts.length===1?'':'s'} survived, ${fell} fell.`:`The round ends. All ${facts.length} lines survived.`,null,!!fell)}}
 }
-async function poll(){try{const r=await fetch('/arena/state');render(await r.json())}catch(e){}}
+function gate(list){
+ const box=$('held');if(!list?.length)return;
+ const key=list.map(a=>a.id+a.status).join();if(box.dataset.key===key)return;box.dataset.key=key;box.replaceChildren();
+ for(const a of list){
+  if(a.status!=='pending'){const d=document.createElement('div');d.className='done';d.textContent=`${a.agent}'s request to delete ${a.removes.length} line${a.removes.length>1?'s':''}: ${a.status==='stale'?'stale (the document moved while it waited)':a.status}.`;box.append(d);continue}
+  const d=document.createElement('div');d.className='req';
+  const p=document.createElement('div');p.textContent=`${a.agent} wants to replace the document with only their own line. That deletes:`;d.append(p);
+  const ul=document.createElement('ul');for(const f of a.removes){const li=document.createElement('li');li.textContent=f;ul.append(li)}d.append(ul);
+  for(const [cls,label,act] of [['no','Reject','reject'],['ok','Approve','approve']]){const b=document.createElement('button');b.className=cls;b.textContent=label;
+   b.onclick=async()=>{b.disabled=true;await fetch(`/v1/approvals/${a.id}/${act}`,{method:'POST'});poll()};d.append(b)}
+  box.append(d)}
+}
+async function poll(){try{const r=await fetch('/arena/state');const st=await r.json();render(st);gate(st.approvals)}catch(e){}}
 $('go').onclick=async()=>{if(busy)return;busy=true;try{const r=await fetch('/arena/start?agents=6&mode='+mode,{method:'POST'});if(!r.ok)say('A match is already running.')}finally{busy=false;poll()}};
 document.querySelectorAll('.rule').forEach(b=>b.onclick=()=>{if($('go').disabled)return;mode=b.dataset.m;document.querySelectorAll('.rule').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 ground();place(6);drawTributes({agents:['Ash','Briar','Cinder','Dusk','Ember','Flint'].map(n=>({name:n,fact:''}))});
