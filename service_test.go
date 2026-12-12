@@ -102,7 +102,7 @@ func TestMCPAppendKeepsEveryLineAndStaleWriteIsExplained(t *testing.T) {
 	if len(list) != 2 { // the notification gets no reply
 		t.Fatalf("got %d replies, want 2", len(list))
 	}
-	if tools := list[1]["result"].(map[string]any)["tools"].([]any); len(tools) != 6 {
+	if tools := list[1]["result"].(map[string]any)["tools"].([]any); len(tools) != 8 {
 		t.Fatalf("tools: %v", tools)
 	}
 	ask("a1", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"agenttx_append","arguments":{"doc":"d","fact":"pay in 30 days"}}}`)

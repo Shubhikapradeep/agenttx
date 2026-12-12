@@ -29,6 +29,7 @@ func main() {
 	mcp := flag.Bool("mcp", false, "run as an MCP server on stdin/stdout for a coding agent; talks to an AgentTx server at -url")
 	mcpURL := flag.String("url", "http://127.0.0.1:8090", "with -mcp: the AgentTx server")
 	agentName := flag.String("agent", "agent", "with -mcp: this agent's name in the trace")
+	data := flag.String("data", "", "keep documents in this folder so they survive a restart (default: in memory)")
 	serve := flag.Bool("serve", false, "with -model: serve the web page and let it run model agents (the key stays on the server)")
 	flag.Parse()
 	if *mcp {
@@ -47,6 +48,13 @@ func main() {
 		return
 	}
 	svc := NewService()
+	if *data != "" {
+		var err error
+		if svc, err = NewServiceAt(*data); err != nil {
+			log.Fatal(err)
+		}
+		defer svc.Close()
+	}
 	http.Handle("/v1/", svc.Handler())
 	http.Handle("/arena/", NewArena(svc).Handler())
 	http.HandleFunc("GET /arena", func(w http.ResponseWriter, r *http.Request) {

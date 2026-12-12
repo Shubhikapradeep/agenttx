@@ -68,7 +68,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "agenttx_write",
-		"description": "Replace a shared document with the lines you give, based on the version you read. If another agent changed the document since, the write is refused: you get the current document and who changed it, so you can merge and retry. If the document requires approval for deleting lines, a write that deletes lines is held and you get an approval id: check it with agenttx_approval_status. Use agenttx_append instead if you only want to add a line.",
+		"description": "Replace a shared document with the lines you give, based on the version you read. If another agent changed the document since, the write is refused: you get the current document and who changed it, so you can merge and retry. (If the document's policy merges additions, a stale write that only adds lines is merged for you and the reply says merged: true.) If the document requires approval for deleting lines, a write that deletes lines is held and you get an approval id: check it with agenttx_approval_status. Use agenttx_append instead if you only want to add a line.",
 		"inputSchema": map[string]any{"type": "object", "required": []string{"doc", "base_version", "facts"}, "properties": map[string]any{
 			"doc":          map[string]any{"type": "string"},
 			"base_version": map[string]any{"type": "integer", "description": "the version you read"},
@@ -91,6 +91,18 @@ var mcpTools = []map[string]any{
 		"name":        "agenttx_approval_status",
 		"description": "Check a write that was held for human approval (agenttx_write answered 'held' with an id). Statuses: pending, approved, rejected, stale. If stale, read the document again and redo your change.",
 		"inputSchema": map[string]any{"type": "object", "required": []string{"id"}, "properties": map[string]any{"id": map[string]any{"type": "integer"}}},
+	},
+	{
+		"name":        "agenttx_list",
+		"description": "List the shared documents on the server, with each one's current version and number of lines.",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+	},
+	{
+		"name":        "agenttx_history",
+		"description": "See how a document changed: for each recent version, which agent wrote it and which lines it added and removed. Use it after a refused write to see what the other agents did, or to find out who removed a line.",
+		"inputSchema": map[string]any{"type": "object", "required": []string{"doc"}, "properties": map[string]any{
+			"doc":  map[string]any{"type": "string"},
+			"last": map[string]any{"type": "integer", "description": "how many recent versions, default 20"}}},
 	},
 	{
 		"name":        "agenttx_append",
@@ -140,6 +152,10 @@ func (c *mcpServer) call(name string, args map[string]any) (string, bool) {
 		code, _, body, err := c.do("GET", "/v1/approvals/"+strconv.Itoa(int(id)), "", nil)
 		return reply(code, body, err, 200)
 	}
+	if name == "agenttx_list" {
+		code, _, body, err := c.do("GET", "/v1/docs", "", nil)
+		return reply(code, body, err, 200)
+	}
 	doc, _ := args["doc"].(string)
 	if doc == "" {
 		return "missing 'doc'", true
@@ -154,6 +170,13 @@ func (c *mcpServer) call(name string, args map[string]any) (string, bool) {
 		target, _ := args["target"].(string)
 		raw, _ := json.Marshal(map[string]any{"target": target})
 		code, _, body, err := c.do("POST", "/v1/docs/"+url.PathEscape(doc)+"/release", "", raw)
+		return reply(code, body, err, 200)
+	case "agenttx_history":
+		last := 20
+		if n, ok := args["last"].(float64); ok && n >= 1 {
+			last = int(n)
+		}
+		code, _, body, err := c.do("GET", "/v1/docs/"+url.PathEscape(doc)+"/history?last="+strconv.Itoa(last), "", nil)
 		return reply(code, body, err, 200)
 	case "agenttx_read":
 		code, _, body, err := c.do("GET", "/v1/docs/"+url.PathEscape(doc), "", nil)

@@ -3,7 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,8 +19,10 @@ import (
 // over HTTP. A write must say which version it read (If-Match). If the document
 // has moved on, the write is refused and the agent is told who changed it.
 //
+//	GET  /v1/docs                      every document with its version
 //	GET  /v1/docs/{name}               read; the ETag header is the version
 //	PUT  /v1/docs/{name}  If-Match: N  write {"facts": [...]}; 409 if stale
+//	GET  /v1/docs/{name}/history       each version: who wrote it, lines added and removed
 //	POST /v1/agents/{id}/stop          refuse every later write from this agent
 //	POST /v1/agents/{id}/resume
 //	GET  /v1/trace                     who read and wrote what, in order
@@ -30,6 +36,8 @@ import (
 // Approval gate (a human decides before risky writes land):
 //
 //	PUT  /v1/docs/{name}/policy        {"approve_removals": true}; writes that delete lines are held
+//	                                   {"merge_additions": true}; a stale write that only adds lines is merged
+//	GET  /v1/docs/{name}/policy
 //	GET  /v1/approvals                 held writes; GET /v1/approvals/{id} for one
 //	POST /v1/approvals/{id}/approve    apply it if the document has not moved; 409 if it has
 //	POST /v1/approvals/{id}/reject
@@ -45,6 +53,7 @@ type Service struct {
 	now     func() time.Time // replaced in tests
 	pending map[int]*Approval
 	nextID  int
+	dir     string // if set, each document is kept in dir/<name>.log and survives a restart
 }
 
 // Claim is an advisory lease: it does not block writes, it tells other agents
@@ -71,6 +80,7 @@ type svcDoc struct {
 	authors []string // authors[v-1] wrote version v
 	claims  map[string]Claim
 	gate    bool // hold writes that delete lines for approval
+	merge   bool // merge stale writes that only add lines
 }
 
 // TraceEvent is one request an agent made.
@@ -78,7 +88,7 @@ type TraceEvent struct {
 	Ms      int64  `json:"ms"`
 	Agent   string `json:"agent"`
 	Doc     string `json:"doc"`
-	Op      string `json:"op"`      // read, write, stale, stopped
+	Op      string `json:"op"`      // read, write, merged, stale, stopped, held, approved, rejected, claim, ...
 	Version int    `json:"version"` // version read, or version the write was based on
 	Now     int    `json:"now"`     // document version after the request
 }
@@ -87,8 +97,46 @@ func NewService() *Service {
 	return &Service{docs: map[string]*svcDoc{}, stopped: map[string]bool{}, start: time.Now(), now: time.Now, pending: map[int]*Approval{}}
 }
 
+// NewServiceAt keeps documents in dir, one log file each, and loads the ones
+// already there. Who wrote each version is not saved, so versions from before a
+// restart are attributed to "(before restart)".
+func NewServiceAt(dir string) (*Service, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	s := NewService()
+	s.dir = dir
+	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		name, err := url.PathUnescape(strings.TrimSuffix(filepath.Base(f), ".log"))
+		if err != nil {
+			continue
+		}
+		if _, err := s.open(name); err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+	}
+	return s, nil
+}
+
+// Close closes the documents' log files.
+func (s *Service) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, d := range s.docs {
+		d.store.Close()
+	}
+	return nil
+}
+
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/docs", s.list)
+	mux.HandleFunc("GET /v1/docs/{name}/history", s.history)
+	mux.HandleFunc("GET /v1/docs/{name}/policy", s.getPolicy)
 	mux.HandleFunc("GET /v1/docs/{name}", s.read)
 	mux.HandleFunc("PUT /v1/docs/{name}", s.write)
 	mux.HandleFunc("POST /v1/agents/{id}/stop", func(w http.ResponseWriter, r *http.Request) { s.setStopped(w, r, true) })
@@ -106,7 +154,22 @@ func (s *Service) Handler() http.Handler {
 		defer s.mu.Unlock()
 		writeJSON(w, http.StatusOK, s.trace)
 	})
-	return mux
+	return validNames(mux)
+}
+
+// validNames turns away document names that are empty, very long or unprintable,
+// before they reach a handler (and, with -data, the file system).
+func validNames(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/v1/docs/"); ok {
+			name, _, _ := strings.Cut(rest, "/")
+			if n, err := url.PathUnescape(name); err != nil || n == "" || len(n) > 120 || strings.ContainsFunc(n, func(c rune) bool { return c < 32 || c == 127 }) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "document names are 1 to 120 printable characters"})
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func agentOf(r *http.Request) string {
@@ -123,13 +186,32 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 // doc returns the named document, creating it empty. The caller holds s.mu.
+// If its log file cannot be opened the document still works, in memory only.
 func (s *Service) doc(name string) *svcDoc {
-	d, ok := s.docs[name]
-	if !ok {
-		d = &svcDoc{store: &Versioned{}, claims: map[string]Claim{}}
-		s.docs[name] = d
+	d, err := s.open(name)
+	if err != nil {
+		log.Printf("agenttx: %s is in memory only: %v", name, err)
 	}
 	return d
+}
+
+func (s *Service) open(name string) (*svcDoc, error) {
+	if d, ok := s.docs[name]; ok {
+		return d, nil
+	}
+	d := &svcDoc{store: &Versioned{}, claims: map[string]Claim{}}
+	var err error
+	if s.dir != "" {
+		var v *Versioned
+		if v, err = Open(filepath.Join(s.dir, url.PathEscape(name)+".log")); err == nil {
+			d.store = v
+			for range v.Read().Version {
+				d.authors = append(d.authors, "(before restart)")
+			}
+		}
+	}
+	s.docs[name] = d
+	return d, err
 }
 
 func (s *Service) log(agent, doc, op string, version, now int) {
@@ -177,6 +259,18 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if basedOn != cur.Version && d.merge {
+		if merged, ok := s.mergeAdditions(d, cur, basedOn, body.Facts); ok {
+			if err := d.store.Write(merged, cur.Version); err == nil {
+				d.authors = append(d.authors, agent)
+				now := d.store.Read()
+				s.log(agent, name, "merged", basedOn, now.Version)
+				w.Header().Set("ETag", strconv.Itoa(now.Version))
+				writeJSON(w, http.StatusOK, map[string]any{"version": now.Version, "facts": now.Facts, "merged": true, "yourVersion": basedOn})
+				return
+			}
+		}
+	}
 	if err := d.store.Write(body.Facts, basedOn); err != nil {
 		s.log(agent, name, "stale", basedOn, cur.Version)
 		// Tell the agent what it missed so it can re-read and retry.
@@ -208,6 +302,78 @@ func (s *Service) setStopped(w http.ResponseWriter, r *http.Request, stop bool) 
 	writeJSON(w, http.StatusOK, map[string]string{"agent": id, "stopped": fmt.Sprint(stop)})
 }
 
+// mergeAdditions handles a stale write that only adds lines to the version it
+// was based on: it puts the new lines on top of the current document. A write
+// that removes or rewrites any line is not merged; the caller refuses it.
+func (s *Service) mergeAdditions(d *svcDoc, cur Doc, basedOn int, facts []string) ([]string, bool) {
+	base, ok := d.store.At(basedOn)
+	if !ok || basedOn > cur.Version || len(missingFrom(base.Facts, facts)) > 0 {
+		return nil, false
+	}
+	merged := slices.Clone(cur.Facts)
+	for _, f := range facts {
+		if !slices.Contains(base.Facts, f) && !slices.Contains(merged, f) {
+			merged = append(merged, f)
+		}
+	}
+	return merged, true
+}
+
+func (s *Service) list(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type entry struct {
+		Name    string `json:"name"`
+		Version int    `json:"version"`
+		Lines   int    `json:"lines"`
+	}
+	out := []entry{}
+	for name, d := range s.docs {
+		cur := d.store.Read()
+		out = append(out, entry{name, cur.Version, len(cur.Facts)})
+	}
+	slices.SortFunc(out, func(a, b entry) int { return strings.Compare(a.Name, b.Name) })
+	writeJSON(w, http.StatusOK, out)
+}
+
+// history lists the last versions of a document (?last=N, default 20): who
+// wrote each one and which lines it added and removed.
+func (s *Service) history(w http.ResponseWriter, r *http.Request) {
+	last, err := strconv.Atoi(r.URL.Query().Get("last"))
+	if err != nil || last < 1 {
+		last = 20
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.doc(r.PathValue("name"))
+	type change struct {
+		Version int      `json:"version"`
+		By      string   `json:"by"`
+		Added   []string `json:"added"`
+		Removed []string `json:"removed"`
+	}
+	out := []change{}
+	cur := d.store.Read().Version
+	for v := max(1, cur-last+1); v <= cur; v++ {
+		before, _ := d.store.At(v - 1)
+		after, _ := d.store.At(v)
+		by := "unknown"
+		if v-1 < len(d.authors) {
+			by = d.authors[v-1]
+		}
+		added := missingFrom(after.Facts, before.Facts)
+		removed := missingFrom(before.Facts, after.Facts)
+		if added == nil {
+			added = []string{}
+		}
+		if removed == nil {
+			removed = []string{}
+		}
+		out = append(out, change{v, by, added, removed})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // missingFrom returns the lines of before that are not in after.
 func missingFrom(before, after []string) []string {
 	var gone []string
@@ -219,18 +385,38 @@ func missingFrom(before, after []string) []string {
 	return gone
 }
 
+type policyOut struct {
+	ApproveRemovals bool `json:"approve_removals"`
+	MergeAdditions  bool `json:"merge_additions"`
+}
+
+// policy changes only the settings the body names.
 func (s *Service) policy(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ApproveRemovals bool `json:"approve_removals"`
+		ApproveRemovals *bool `json:"approve_removals"`
+		MergeAdditions  *bool `json:"merge_additions"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `body must be {"approve_removals": true|false}`})
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || (body.ApproveRemovals == nil && body.MergeAdditions == nil) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `body must set "approve_removals" and/or "merge_additions" to true or false`})
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.doc(r.PathValue("name")).gate = body.ApproveRemovals
-	writeJSON(w, http.StatusOK, body)
+	d := s.doc(r.PathValue("name"))
+	if body.ApproveRemovals != nil {
+		d.gate = *body.ApproveRemovals
+	}
+	if body.MergeAdditions != nil {
+		d.merge = *body.MergeAdditions
+	}
+	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge})
+}
+
+func (s *Service) getPolicy(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.doc(r.PathValue("name"))
+	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge})
 }
 
 func (s *Service) approvals(w http.ResponseWriter, r *http.Request) {
