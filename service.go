@@ -98,8 +98,9 @@ func NewService() *Service {
 }
 
 // NewServiceAt keeps documents in dir, one log file each, and loads the ones
-// already there. Who wrote each version is not saved, so versions from before a
-// restart are attributed to "(before restart)".
+// already there. Who wrote each version and each document's policy are saved in
+// a small file next to the log; versions logged before that existed are
+// attributed to "(before restart)". Claims are short leases and are not saved.
 func NewServiceAt(dir string) (*Service, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -205,13 +206,53 @@ func (s *Service) open(name string) (*svcDoc, error) {
 		var v *Versioned
 		if v, err = Open(filepath.Join(s.dir, url.PathEscape(name)+".log")); err == nil {
 			d.store = v
-			for range v.Read().Version {
+			var m docMeta
+			if b, rerr := os.ReadFile(s.metaPath(name)); rerr == nil && json.Unmarshal(b, &m) == nil {
+				d.authors, d.gate, d.merge = m.Authors, m.Gate, m.Merge
+			}
+			// Versions with no saved author (older logs) are labelled as such.
+			for len(d.authors) < v.Read().Version {
 				d.authors = append(d.authors, "(before restart)")
 			}
+			d.authors = d.authors[:v.Read().Version]
 		}
 	}
 	s.docs[name] = d
 	return d, err
+}
+
+// docMeta is what is saved next to a document's log: who wrote each version
+// and the document's policy. Claims are short leases, so they are not saved.
+type docMeta struct {
+	Authors []string `json:"authors"`
+	Gate    bool     `json:"approve_removals"`
+	Merge   bool     `json:"merge_additions"`
+}
+
+func (s *Service) metaPath(name string) string {
+	return filepath.Join(s.dir, url.PathEscape(name)+".meta.json")
+}
+
+// saveMeta writes the document's authors and policy. The caller holds s.mu.
+// It writes to a temporary file and renames it, so a crash leaves the old copy.
+func (s *Service) saveMeta(name string, d *svcDoc) {
+	if s.dir == "" {
+		return
+	}
+	b, err := json.Marshal(docMeta{d.authors, d.gate, d.merge})
+	if err != nil {
+		return
+	}
+	tmp := s.metaPath(name) + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		os.Rename(tmp, s.metaPath(name))
+	}
+}
+
+// addAuthor records who wrote the version just written.
+func (s *Service) addAuthor(name string, d *svcDoc, agent string) {
+	d.authors = append(d.authors, agent)
+	s.saveMeta(name, d)
 }
 
 func (s *Service) log(agent, doc, op string, version, now int) {
@@ -262,7 +303,7 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 	if basedOn != cur.Version && d.merge {
 		if merged, ok := s.mergeAdditions(d, cur, basedOn, body.Facts); ok {
 			if err := d.store.Write(merged, cur.Version); err == nil {
-				d.authors = append(d.authors, agent)
+				s.addAuthor(name, d, agent)
 				now := d.store.Read()
 				s.log(agent, name, "merged", basedOn, now.Version)
 				w.Header().Set("ETag", strconv.Itoa(now.Version))
@@ -287,7 +328,7 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	d.authors = append(d.authors, agent)
+	s.addAuthor(name, d, agent)
 	now := d.store.Read()
 	s.log(agent, name, "write", basedOn, now.Version)
 	w.Header().Set("ETag", strconv.Itoa(now.Version))
@@ -402,13 +443,15 @@ func (s *Service) policy(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.doc(r.PathValue("name"))
+	name := r.PathValue("name")
+	d := s.doc(name)
 	if body.ApproveRemovals != nil {
 		d.gate = *body.ApproveRemovals
 	}
 	if body.MergeAdditions != nil {
 		d.merge = *body.MergeAdditions
 	}
+	s.saveMeta(name, d)
 	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge})
 }
 
@@ -471,7 +514,7 @@ func (s *Service) decide(w http.ResponseWriter, r *http.Request, approve bool) {
 		writeJSON(w, http.StatusConflict, a)
 		return
 	}
-	d.authors = append(d.authors, a.Agent)
+	s.addAuthor(a.Doc, d, a.Agent)
 	a.Status = "approved"
 	s.log(a.Agent, a.Doc, "approved", a.BasedOn, d.store.Read().Version)
 	writeJSON(w, http.StatusOK, a)

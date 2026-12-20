@@ -197,3 +197,35 @@ func TestApprovalGoesStaleIfDocumentMovedAndRejectDiscards(t *testing.T) {
 		t.Fatalf("a rejected write changed the document: %v", doc)
 	}
 }
+
+func TestAuthorsAndPolicySurviveRestart(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewServiceAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	call(t, h, "PUT", "/v1/docs/brief/policy", "ops", "", `{"approve_removals":true,"merge_additions":false}`)
+	call(t, h, "PUT", "/v1/docs/brief", "alice", "0", `{"facts":["pay in 30 days"]}`)
+	s.Close()
+
+	s2, err := NewServiceAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	h2 := s2.Handler()
+	_, _, pol := call(t, h2, "GET", "/v1/docs/brief/policy", "ops", "", "")
+	if pol["approve_removals"] != true || pol["merge_additions"] != false {
+		t.Fatalf("policy not restored: %v", pol)
+	}
+	// A stale write based on version 0 must still be told that alice changed it.
+	code, _, out := call(t, h2, "PUT", "/v1/docs/brief", "bob", "0", `{"facts":["refund in 14 days"]}`)
+	by, _ := out["changedBy"].([]any)
+	if code != http.StatusConflict {
+		t.Fatalf("got %d, want 409", code)
+	}
+	if len(by) != 1 || by[0] != "alice" {
+		t.Fatalf("changedBy = %v, want [alice]", by)
+	}
+}
