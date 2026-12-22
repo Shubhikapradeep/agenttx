@@ -110,6 +110,22 @@ var mcpTools = []map[string]any{
 		"inputSchema": map[string]any{"type": "object", "required": []string{"doc", "fact"}, "properties": map[string]any{
 			"doc": map[string]any{"type": "string"}, "fact": map[string]any{"type": "string"}}},
 	},
+	{
+		"name":        "agenttx_actions",
+		"description": "List every write attempt on a document, in order: which agent, which lines it added and removed, and what happened (write, merged, held, stale, stopped; for held writes, who decided and why). Use it to find the step where something went wrong before replaying.",
+		"inputSchema": map[string]any{"type": "object", "required": []string{"doc"}, "properties": map[string]any{
+			"doc": map[string]any{"type": "string"}}},
+	},
+	{
+		"name":        "agenttx_replay",
+		"description": "Rewind and replay: copy the document as it was just before action 'from' into a new document, re-apply that action and the later ones with other settings, and compare. Use it to check whether a protection would have stopped a bad write. The original is never changed. Replays assume agents make the same edits as before.",
+		"inputSchema": map[string]any{"type": "object", "required": []string{"doc", "from"}, "properties": map[string]any{
+			"doc":              map[string]any{"type": "string"},
+			"from":             map[string]any{"type": "integer", "description": "action number from agenttx_actions"},
+			"reviewer":         map[string]any{"type": "string", "description": `"rules" to let the rules reviewer decide writes that delete lines, or ""`},
+			"approve_removals": map[string]any{"type": "boolean", "description": "hold writes that delete lines"},
+			"decide":           map[string]any{"type": "string", "description": `for held writes with no reviewer: "recorded" (default), "approve" or "reject"`}}},
+	},
 }
 
 func (c *mcpServer) handle(method string, params json.RawMessage) (any, map[string]any) {
@@ -177,6 +193,19 @@ func (c *mcpServer) call(name string, args map[string]any) (string, bool) {
 			last = int(n)
 		}
 		code, _, body, err := c.do("GET", "/v1/docs/"+url.PathEscape(doc)+"/history?last="+strconv.Itoa(last), "", nil)
+		return reply(code, body, err, 200)
+	case "agenttx_actions":
+		code, _, body, err := c.do("GET", "/v1/docs/"+url.PathEscape(doc)+"/actions", "", nil)
+		return reply(code, body, err, 200)
+	case "agenttx_replay":
+		opts := map[string]any{"from": args["from"]}
+		for _, k := range []string{"reviewer", "approve_removals", "decide"} {
+			if v, ok := args[k]; ok {
+				opts[k] = v
+			}
+		}
+		raw, _ := json.Marshal(opts)
+		code, _, body, err := c.do("POST", "/v1/docs/"+url.PathEscape(doc)+"/replay", "", raw)
 		return reply(code, body, err, 200)
 	case "agenttx_read":
 		code, _, body, err := c.do("GET", "/v1/docs/"+url.PathEscape(doc), "", nil)

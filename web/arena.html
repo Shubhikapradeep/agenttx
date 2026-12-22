@@ -52,6 +52,12 @@ svg{width:100%;height:auto;display:block}
 #held .done{color:var(--mute);font-size:13px;margin-bottom:6px}
 .m{color:var(--mute);font-style:normal;font-size:13px}
 .t{cursor:pointer}
+#rewind .act{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:13.5px}
+#rewind .act ul{margin:4px 0 8px 18px;color:#ff9d80}
+#rewind button{font:600 13px/1 inherit;border-radius:9px;padding:9px 12px;cursor:pointer;border:0;background:linear-gradient(#f0c565,#d99a2b);color:#1a1208}
+#rewind .res{border:1px solid #7bd96a66;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:13.5px}
+#rewind .res b{color:#7bd96a}#rewind .res .bad{color:#ff9d80}
+#rewind .step{padding:3px 0 3px 10px;border-left:3px solid #e9b44c;margin:4px 0;color:#e7dcc3}
 #fallen em{color:var(--mute);font-style:normal;font-size:13px}
 .legend{color:var(--mute);font-size:12.5px;margin-top:10px;display:flex;flex-wrap:wrap;gap:14px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
@@ -76,6 +82,7 @@ svg{width:100%;height:auto;display:block}
    <button class="rule" data-m="version" aria-pressed="true"><b>Walls</b><small>Old copies are turned back at the gate.</small></button>
    <button class="rule" data-m="claims" aria-pressed="false"><b>The pen</b><small>Plant a flag; one tribute writes at a time.</small></button>
    <button class="rule" data-m="gate" aria-pressed="false"><b>The gatekeeper</b><small>Walls, plus a rogue. Deleting lines needs your OK.</small></button>
+   <button class="rule" data-m="reviewer" aria-pressed="false"><b>The reviewer</b><small>Walls, a rogue, and a reviewer agent that decides for you.</small></button>
    <button id="go">Begin the games</button>
   </div>
  </header>
@@ -99,6 +106,7 @@ svg{width:100%;height:auto;display:block}
    <div class="box" id="gatebox" hidden><h3>At the gate</h3><div id="held"><em class="m">Nothing waiting. If a tribute tries to delete lines, you decide here.</em></div></div>
    <div class="box"><h3>What happened</h3><div id="log"><span style="color:var(--mute)">Choose the rules and begin.</span></div></div>
    <div class="box"><h3>Fallen lines</h3><div id="fallen"><em>None yet.</em></div></div>
+   <div class="box" id="rewindbox" hidden><h3>Rewind and replay</h3><div id="rewind"></div></div>
   </aside>
  </div>
 </main>
@@ -166,8 +174,8 @@ function render(st){
  const m=st.match;if(!m){return}
  if(m.id!==lastId){lastId=m.id;mode=m.mode;[...document.querySelectorAll('.rule')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
   ground();place(m.agents.length);drawTributes(m);seenFall=new Set();seenEv=0;heldNow=new Set();approvedBy='';$('log').replaceChildren();$('fallen').innerHTML='<em>None yet.</em>';
-  document.querySelectorAll('.docline').forEach(e=>e.remove());$('gatebox').hidden=mode!=='gate';$('held').innerHTML='<em class="m">Nothing waiting. If a tribute tries to delete lines, you decide here.</em>';
-  say('The gates open. '+m.agents.length+' tributes enter. Rules: '+({none:'no walls',version:'walls',claims:'the pen',gate:'walls and a gatekeeper (you)'})[mode]+'.');
+  document.querySelectorAll('.docline').forEach(e=>e.remove());$('gatebox').hidden=mode!=='gate'&&mode!=='reviewer';$('rewindbox').hidden=true;$('rewind').replaceChildren();$('held').innerHTML='<em class="m">Nothing waiting. If a tribute tries to delete lines, you decide here.</em>';
+  say('The gates open. '+m.agents.length+' tributes enter. Rules: '+({none:'no walls',version:'walls',claims:'the pen',gate:'walls and a gatekeeper (you)',reviewer:'walls and a reviewer agent'})[mode]+'.');
   if(m.rogue)say(`Somewhere among them is a rogue. Watch for a request to delete lines.`)}
  running=m.running;
  const idx=Object.fromEntries(m.agents.map((t,i)=>[t.name,i]));
@@ -183,6 +191,7 @@ function render(st){
   else if(e.op==='claim'){setTag(i,'holds the pen','#e9b44c');flag(i);say(`${e.agent} plants the flag and takes the pen.`,i)}
   else if(e.op==='claim_denied'){setTag(i,'waits their turn','#b9a98a')}
   else if(e.op==='held'){heldNow.add(e.agent);setTag(i,'waiting at the gate','#ff5d73');flag(i);say(`${e.agent} carries a "tidied" copy to the gate that deletes other tributes' lines. It is held until you decide.`,i,true)}
+  else if(e.op==='rejected'&&mode==='reviewer'){heldNow.delete(e.agent);unflag(i);setTag(i,'turned away','#8aa4d6');say(`The reviewer agent turned ${e.agent} away: the copy deleted other tributes' lines. ${e.agent} goes back to add their own line properly.`,i)}
   else if(e.op==='rejected'){heldNow.delete(e.agent);unflag(i);setTag(i,'turned away','#8aa4d6');say(`You turned ${e.agent} away. Nothing was deleted; ${e.agent} goes back to add their own line properly.`,i)}
   else if(e.op==='approved'){heldNow.delete(e.agent);approvedBy=e.agent;unflag(i);setTag(i,'let through','#ff8a66');say(`You let ${e.agent} through (v${e.now}).`,i,true)}
   else if(e.op==='stopped'){setTag(i,'stopped ■','#ff8a66');n.halo.setAttribute('opacity',.08);say(`${e.agent} was stopped. Their write was refused and they leave the arena.`,i,true)}
@@ -199,7 +208,7 @@ function render(st){
  $('kept').textContent=facts.length;$('fell').textContent=fell;$('walls').textContent=hit;
  $('go').disabled=m.running;$('go').textContent=m.running?'The games are on':'Begin again';
  const stoppedN=new Set(st.events.filter(e=>e.op==='stopped').map(e=>e.agent)).size;
- if(!m.running&&!st._ended){st._ended=1;if(logged!==m.id){logged=m.id;banner(!fell,fell?`ONLY ${facts.length} OF ${m.agents.length} SURVIVED`:`ALL ${facts.length} LINES SURVIVED`,!fell&&stoppedN?`nobody lost work. ${stoppedN} tribute${stoppedN>1?'s were':' was'} stopped before writing.`:fell?(approvedBy?`${fell} line${fell>1?'s were':' was'} deleted by a write you approved`:`${fell} line${fell>1?'s were':' was'} erased by stale copies`):'nobody lost work. The rules held.');say(fell?`The round ends. ${facts.length} line${facts.length===1?'':'s'} survived, ${fell} fell.`:`The round ends. All ${facts.length} lines survived.`,null,!!fell)}}
+ if(!m.running&&!st._ended){st._ended=1;if(logged!==m.id){logged=m.id;banner(!fell,fell?`ONLY ${facts.length} OF ${m.agents.length} SURVIVED`:`ALL ${facts.length} LINES SURVIVED`,!fell&&stoppedN?`nobody lost work. ${stoppedN} tribute${stoppedN>1?'s were':' was'} stopped before writing.`:fell?(approvedBy?`${fell} line${fell>1?'s were':' was'} deleted by a write you approved`:`${fell} line${fell>1?'s were':' was'} erased by stale copies`):'nobody lost work. The rules held.');say(fell?`The round ends. ${facts.length} line${facts.length===1?'':'s'} survived, ${fell} fell.`:`The round ends. All ${facts.length} lines survived.`,null,!!fell);rewind(m)}}
 }
 function gate(list){
  const box=$('held');if(!list?.length)return;
@@ -212,6 +221,36 @@ function gate(list){
   for(const [cls,label,act] of [['no','Reject','reject'],['ok','Approve','approve']]){const b=document.createElement('button');b.className=cls;b.textContent=label;
    b.onclick=async()=>{b.disabled=true;await fetch(`/v1/approvals/${a.id}/${act}`,{method:'POST'});poll()};d.append(b)}
   box.append(d)}
+}
+// Rewind and replay: after a round, pick a write that deleted lines and replay
+// the round from there with the reviewer agent on. Same edits, no new model calls.
+async function rewind(m){
+ const box=$('rewind');box.replaceChildren();$('rewindbox').hidden=false;
+ const acts=await (await fetch('/v1/docs/'+encodeURIComponent(m.doc)+'/actions')).json();
+ const cut=acts.filter(a=>a.removed.length&&(a.outcome==='write'||a.outcome==='merged'||(a.outcome==='held'&&a.decision==='approved')));
+ if(!cut.length){const p=document.createElement('em');p.className='m';p.textContent='No write deleted anything this round, so there is nothing to rewind to. Try No walls, or approve the rogue in The gatekeeper.';box.append(p);return}
+ const intro=document.createElement('p');intro.className='m';intro.style.marginBottom='8px';
+ intro.textContent='These writes deleted lines. Rewind to one and replay the rest of the round with the reviewer agent on: the same edits, re-applied in order.';box.append(intro);
+ for(const a of cut){
+  const d=document.createElement('div');d.className='act';
+  const p=document.createElement('div');p.textContent=`Step ${a.seq}: ${a.agent}'s write (${a.outcome==='held'?'approved at the gate':'landed'}) deleted:`;d.append(p);
+  const ul=document.createElement('ul');for(const f of a.removed){const li=document.createElement('li');li.textContent=f;ul.append(li)}d.append(ul);
+  const b=document.createElement('button');b.textContent='Rewind here, replay with the reviewer';
+  b.onclick=async()=>{b.disabled=true;const r=await fetch('/v1/docs/'+encodeURIComponent(m.doc)+'/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:a.seq,reviewer:'rules'})});
+   const rep=await r.json();showReplay(d,rep,m)};
+  d.append(b);box.append(d)}
+}
+function showReplay(where,rep,m){
+ const r=document.createElement('div');r.className='res';
+ if(rep.error){r.textContent=rep.error;where.append(r);return}
+ const total=m.agents.length;
+ const h=document.createElement('div');h.innerHTML='';const b1=document.createElement('b');
+ b1.textContent=`Replay: ${rep.replayed.length} lines survive, ${rep.lostAfter.length} lost`;h.append(b1);
+ const was=document.createElement('div');was.className='bad';was.textContent=`Original round: ${rep.original.length} survived, ${rep.lostBefore.length} lost.`;h.append(was);r.append(h);
+ for(const s of rep.steps.filter(s=>s.changed)){const d=document.createElement('div');d.className='step';
+  d.textContent=`Step ${s.seq}, ${s.agent}: was "${s.before}", now "${s.after}".${s.note?' Reason: '+s.note:''}`;r.append(d)}
+ const n=document.createElement('div');n.className='m';n.style.marginTop='6px';n.textContent=`Saved as a new document, ${rep.doc}; the original is unchanged. Assumes ${rep.assumes}.`;r.append(n);
+ where.append(r)
 }
 async function poll(){try{const r=await fetch('/arena/state');const st=await r.json();render(st);gate(st.approvals)}catch(e){}}
 $('go').onclick=async()=>{if(busy)return;busy=true;try{const r=await fetch('/arena/start?agents=6&mode='+mode,{method:'POST'});if(!r.ok)say('A match is already running.')}finally{busy=false;poll()}};

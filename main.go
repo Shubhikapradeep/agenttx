@@ -30,6 +30,7 @@ func main() {
 	mcpURL := flag.String("url", "http://127.0.0.1:8090", "with -mcp: the AgentTx server")
 	agentName := flag.String("agent", "agent", "with -mcp: this agent's name in the trace")
 	data := flag.String("data", "", "keep documents in this folder so they survive a restart (default: in memory)")
+	addr := flag.String("addr", "127.0.0.1:8090", "address the web page and API listen on")
 	serve := flag.Bool("serve", false, "with -model: serve the web page and let it run model agents (the key stays on the server)")
 	flag.Parse()
 	if *mcp {
@@ -55,6 +56,7 @@ func main() {
 		}
 		defer svc.Close()
 	}
+	svc.model = live // lets a document use the model reviewer
 	http.Handle("/v1/", svc.Handler())
 	http.Handle("/arena/", NewArena(svc).Handler())
 	http.HandleFunc("GET /arena", func(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +108,6 @@ func main() {
 			"versioned": Simulate(&Versioned{}, n, 60*time.Millisecond),
 		})
 	})
-	fmt.Println("AgentTx demo: http://127.0.0.1:8090")
-	log.Fatal(http.ListenAndServe("127.0.0.1:8090", nil))
+	fmt.Println("AgentTx demo: http://" + *addr)
+	log.Fatal(http.ListenAndServe(*addr, nil))
 }

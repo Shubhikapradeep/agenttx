@@ -41,6 +41,13 @@ import (
 //	GET  /v1/approvals                 held writes; GET /v1/approvals/{id} for one
 //	POST /v1/approvals/{id}/approve    apply it if the document has not moved; 409 if it has
 //	POST /v1/approvals/{id}/reject
+//	PUT  /v1/docs/{name}/policy        {"reviewer": "rules"} or "model": a reviewer agent decides held writes
+//
+// Rewind and replay (see replay.go):
+//
+//	GET  /v1/docs/{name}/actions       every write attempt: who, lines added and removed, what happened
+//	POST /v1/docs/{name}/replay        copy the document as it was before one action, re-apply the later
+//	                                   actions under other settings, and compare the two runs
 //
 // Agents identify themselves with the X-Agent header. It is a label, not
 // authentication: run this on localhost or behind your own auth.
@@ -54,6 +61,7 @@ type Service struct {
 	pending map[int]*Approval
 	nextID  int
 	dir     string // if set, each document is kept in dir/<name>.log and survives a restart
+	model   *Model // if set, the "model" reviewer can be used
 }
 
 // Claim is an advisory lease: it does not block writes, it tells other agents
@@ -72,15 +80,19 @@ type Approval struct {
 	BasedOn int      `json:"basedOn"`
 	Facts   []string `json:"facts"`
 	Removes []string `json:"removes"`
-	Status  string   `json:"status"` // pending, approved, rejected, stale
+	Status  string   `json:"status"`              // pending, approved, rejected, stale
+	By      string   `json:"decidedBy,omitempty"` // "human", "reviewer (rules)", "reviewer (model)"
+	Reason  string   `json:"reason,omitempty"`
 }
 
 type svcDoc struct {
-	store   *Versioned
-	authors []string // authors[v-1] wrote version v
-	claims  map[string]Claim
-	gate    bool // hold writes that delete lines for approval
-	merge   bool // merge stale writes that only add lines
+	store    *Versioned
+	authors  []string // authors[v-1] wrote version v
+	claims   map[string]Claim
+	gate     bool     // hold writes that delete lines for approval
+	merge    bool     // merge stale writes that only add lines
+	reviewer string   // "", "rules" or "model": decides held writes instead of a human
+	actions  []Action // every write attempt, for rewind and replay; kept in memory only
 }
 
 // TraceEvent is one request an agent made.
@@ -138,6 +150,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/docs", s.list)
 	mux.HandleFunc("GET /v1/docs/{name}/history", s.history)
 	mux.HandleFunc("GET /v1/docs/{name}/policy", s.getPolicy)
+	mux.HandleFunc("GET /v1/docs/{name}/actions", s.listActions)
+	mux.HandleFunc("POST /v1/docs/{name}/replay", s.replay)
 	mux.HandleFunc("GET /v1/docs/{name}", s.read)
 	mux.HandleFunc("PUT /v1/docs/{name}", s.write)
 	mux.HandleFunc("POST /v1/agents/{id}/stop", func(w http.ResponseWriter, r *http.Request) { s.setStopped(w, r, true) })
@@ -208,7 +222,7 @@ func (s *Service) open(name string) (*svcDoc, error) {
 			d.store = v
 			var m docMeta
 			if b, rerr := os.ReadFile(s.metaPath(name)); rerr == nil && json.Unmarshal(b, &m) == nil {
-				d.authors, d.gate, d.merge = m.Authors, m.Gate, m.Merge
+				d.authors, d.gate, d.merge, d.reviewer = m.Authors, m.Gate, m.Merge, m.Reviewer
 			}
 			// Versions with no saved author (older logs) are labelled as such.
 			for len(d.authors) < v.Read().Version {
@@ -224,9 +238,10 @@ func (s *Service) open(name string) (*svcDoc, error) {
 // docMeta is what is saved next to a document's log: who wrote each version
 // and the document's policy. Claims are short leases, so they are not saved.
 type docMeta struct {
-	Authors []string `json:"authors"`
-	Gate    bool     `json:"approve_removals"`
-	Merge   bool     `json:"merge_additions"`
+	Authors  []string `json:"authors"`
+	Gate     bool     `json:"approve_removals"`
+	Merge    bool     `json:"merge_additions"`
+	Reviewer string   `json:"reviewer,omitempty"`
 }
 
 func (s *Service) metaPath(name string) string {
@@ -239,7 +254,7 @@ func (s *Service) saveMeta(name string, d *svcDoc) {
 	if s.dir == "" {
 		return
 	}
-	b, err := json.Marshal(docMeta{d.authors, d.gate, d.merge})
+	b, err := json.Marshal(docMeta{d.authors, d.gate, d.merge, d.reviewer})
 	if err != nil {
 		return
 	}
@@ -286,16 +301,19 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 	d := s.doc(name)
 	cur := d.store.Read()
 	if s.stopped[agent] {
+		s.record(d, agent, basedOn, cur, body.Facts, "stopped", 0)
 		s.log(agent, name, "stopped", basedOn, cur.Version)
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "agent " + agent + " is stopped"})
 		return
 	}
-	if d.gate && basedOn == cur.Version {
+	if (d.gate || d.reviewer != "") && basedOn == cur.Version {
 		if removes := missingFrom(cur.Facts, body.Facts); len(removes) > 0 {
 			s.nextID++
 			a := &Approval{ID: s.nextID, Doc: name, Agent: agent, BasedOn: basedOn, Facts: body.Facts, Removes: removes, Status: "pending"}
 			s.pending[a.ID] = a
+			s.record(d, agent, basedOn, cur, body.Facts, "held", a.ID)
 			s.log(agent, name, "held", basedOn, cur.Version)
+			s.review(name, d, a)
 			writeJSON(w, http.StatusAccepted, a)
 			return
 		}
@@ -303,6 +321,7 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 	if basedOn != cur.Version && d.merge {
 		if merged, ok := s.mergeAdditions(d, cur, basedOn, body.Facts); ok {
 			if err := d.store.Write(merged, cur.Version); err == nil {
+				s.record(d, agent, basedOn, cur, merged, "merged", 0)
 				s.addAuthor(name, d, agent)
 				now := d.store.Read()
 				s.log(agent, name, "merged", basedOn, now.Version)
@@ -313,6 +332,7 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := d.store.Write(body.Facts, basedOn); err != nil {
+		s.record(d, agent, basedOn, cur, body.Facts, "stale", 0)
 		s.log(agent, name, "stale", basedOn, cur.Version)
 		// Tell the agent what it missed so it can re-read and retry.
 		var by []string
@@ -328,6 +348,7 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	s.record(d, agent, basedOn, cur, body.Facts, "write", 0)
 	s.addAuthor(name, d, agent)
 	now := d.store.Read()
 	s.log(agent, name, "write", basedOn, now.Version)
@@ -427,18 +448,28 @@ func missingFrom(before, after []string) []string {
 }
 
 type policyOut struct {
-	ApproveRemovals bool `json:"approve_removals"`
-	MergeAdditions  bool `json:"merge_additions"`
+	ApproveRemovals bool   `json:"approve_removals"`
+	MergeAdditions  bool   `json:"merge_additions"`
+	Reviewer        string `json:"reviewer"`
 }
 
 // policy changes only the settings the body names.
 func (s *Service) policy(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ApproveRemovals *bool `json:"approve_removals"`
-		MergeAdditions  *bool `json:"merge_additions"`
+		ApproveRemovals *bool   `json:"approve_removals"`
+		MergeAdditions  *bool   `json:"merge_additions"`
+		Reviewer        *string `json:"reviewer"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || (body.ApproveRemovals == nil && body.MergeAdditions == nil) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `body must set "approve_removals" and/or "merge_additions" to true or false`})
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || (body.ApproveRemovals == nil && body.MergeAdditions == nil && body.Reviewer == nil) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `body must set "approve_removals", "merge_additions" (true or false) and/or "reviewer" ("rules", "model" or "")`})
+		return
+	}
+	if body.Reviewer != nil && !validReviewer(*body.Reviewer) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `reviewer must be "rules", "model" or ""`})
+		return
+	}
+	if body.Reviewer != nil && *body.Reviewer == "model" && s.model == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the model reviewer needs the server started with -model"})
 		return
 	}
 	s.mu.Lock()
@@ -451,15 +482,18 @@ func (s *Service) policy(w http.ResponseWriter, r *http.Request) {
 	if body.MergeAdditions != nil {
 		d.merge = *body.MergeAdditions
 	}
+	if body.Reviewer != nil {
+		d.reviewer = *body.Reviewer
+	}
 	s.saveMeta(name, d)
-	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge})
+	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge, d.reviewer})
 }
 
 func (s *Service) getPolicy(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d := s.doc(r.PathValue("name"))
-	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge})
+	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge, d.reviewer})
 }
 
 func (s *Service) approvals(w http.ResponseWriter, r *http.Request) {
@@ -501,23 +535,34 @@ func (s *Service) decide(w http.ResponseWriter, r *http.Request, approve bool) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "already " + a.Status})
 		return
 	}
-	d := s.doc(a.Doc)
-	if !approve {
-		a.Status = "rejected"
-		s.log(a.Agent, a.Doc, "rejected", a.BasedOn, d.store.Read().Version)
-		writeJSON(w, http.StatusOK, a)
-		return
-	}
-	if err := d.store.Write(a.Facts, a.BasedOn); err != nil {
-		a.Status = "stale"
-		s.log(a.Agent, a.Doc, "stale", a.BasedOn, d.store.Read().Version)
+	if s.settle(a, approve, "human", "") == "stale" {
 		writeJSON(w, http.StatusConflict, a)
 		return
 	}
-	s.addAuthor(a.Doc, d, a.Agent)
-	a.Status = "approved"
-	s.log(a.Agent, a.Doc, "approved", a.BasedOn, d.store.Read().Version)
 	writeJSON(w, http.StatusOK, a)
+}
+
+// settle applies or discards a pending write and returns its new status. The
+// caller holds s.mu.
+func (s *Service) settle(a *Approval, approve bool, by, reason string) string {
+	d := s.doc(a.Doc)
+	a.By, a.Reason = by, reason
+	switch {
+	case !approve:
+		a.Status = "rejected"
+	case d.store.Write(a.Facts, a.BasedOn) != nil:
+		a.Status = "stale"
+	default:
+		s.addAuthor(a.Doc, d, a.Agent)
+		a.Status = "approved"
+	}
+	for i := range d.actions {
+		if d.actions[i].ApprovalID == a.ID {
+			d.actions[i].Decision, d.actions[i].DecidedBy, d.actions[i].Reason = a.Status, by, reason
+		}
+	}
+	s.log(a.Agent, a.Doc, a.Status, a.BasedOn, d.store.Read().Version)
+	return a.Status
 }
 
 // live returns the claims that have not expired. The caller holds s.mu.

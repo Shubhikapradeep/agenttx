@@ -28,7 +28,7 @@ type Arena struct {
 type match struct {
 	ID        int     `json:"id"`
 	Doc       string  `json:"doc"`
-	Mode      string  `json:"mode"`            // none, version, claims, gate
+	Mode      string  `json:"mode"`            // none, version, claims, gate, reviewer
 	Rogue     string  `json:"rogue,omitempty"` // gate mode: the agent that tries to delete other lines
 	Agents    []tribe `json:"agents"`
 	Running   bool    `json:"running"`
@@ -56,7 +56,7 @@ func (a *Arena) start(w http.ResponseWriter, r *http.Request) {
 		n = 6
 	}
 	mode := r.URL.Query().Get("mode")
-	if mode != "none" && mode != "claims" && mode != "gate" {
+	if mode != "none" && mode != "claims" && mode != "gate" && mode != "reviewer" {
 		mode = "version"
 	}
 	a.mu.Lock()
@@ -70,7 +70,7 @@ func (a *Arena) start(w http.ResponseWriter, r *http.Request) {
 	for i := range n {
 		m.Agents = append(m.Agents, tribe{tributes[i], factName(i)})
 	}
-	if mode == "gate" {
+	if mode == "gate" || mode == "reviewer" {
 		m.Rogue = m.Agents[n-1].Name
 	}
 	a.svc.mu.Lock()
@@ -78,7 +78,11 @@ func (a *Arena) start(w http.ResponseWriter, r *http.Request) {
 	for _, t := range m.Agents { // a stop from an earlier match does not carry over
 		delete(a.svc.stopped, t.Name)
 	}
-	a.svc.doc(m.Doc).gate = mode == "gate"
+	d := a.svc.doc(m.Doc)
+	d.gate = mode == "gate"
+	if mode == "reviewer" {
+		d.reviewer = "rules" // the rules reviewer decides the rogue's deletion, not a human
+	}
 	a.svc.mu.Unlock()
 	a.m = m
 	a.mu.Unlock()

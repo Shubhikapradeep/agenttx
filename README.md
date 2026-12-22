@@ -11,11 +11,13 @@ Several agents read one document, think, then write it back. With last-write-win
 - **Merge additions** (opt-in per document): a stale write that only adds lines is put on top of the current document instead of being refused. A write that removes or rewrites a line is still refused.
 - **Claims:** an agent announces what it is about to work on; others are told who holds it. Advisory leases that expire on their own; they never block writes.
 - **Approval gate** (opt-in per document): a write that deletes lines is held for a human to approve or reject. Approving a write the document has since moved past comes back `stale`.
+- **Reviewer agent** (opt-in per document): decides writes that delete lines instead of a human. The `rules` reviewer approves only if an agent removes nothing but its own lines; the `model` reviewer shows a model the change and who wrote each line, and takes its APPROVE or REJECT with a reason. Either way the reason is recorded.
+- **Rewind and replay:** every write attempt is recorded. Pick one, and AgentTx copies the document as it was just before it, re-applies that write and the later ones under other settings (gate, reviewer), and reports step by step what changed. No model is called again; the original is untouched.
 - **Kill switch:** stop an agent and every later write from it is refused.
 - **History and trace:** for each version, who wrote it and which lines it added and removed; plus every read, write, refusal and hold in order.
 - **Saved to disk** with `-data DIR`: one append-only log per document, restored on restart.
 - **MCP server:** the same features as tools for coding agents (below).
-- **Agents Collide** (`/arena`): a live page where scripted agents race through the real service under four rule sets.
+- **Agents Collide** (`/arena`): a live page where scripted agents race through the real service under five rule sets, with rewind and replay after each round.
 - **Model agents:** `-model` runs real LLM agents (any OpenAI-compatible endpoint) against both stores; `-serve` lets the page run them.
 
 ## Run
@@ -24,6 +26,7 @@ Several agents read one document, think, then write it back. With last-write-win
     go build -o agenttx .
     ./agenttx                     # http://127.0.0.1:8090  (walkthrough)  and  /arena
     ./agenttx -data ./data        # same, but documents survive a restart
+    ./agenttx -addr 127.0.0.1:9000  # another port
 
     # real model agents, key from the environment, never on the command line
     AGENTTX_API_KEY=... ./agenttx -model openai/gpt-oss-20b -base-url https://api.groq.com/openai/v1 -agents 6 -runs 5
@@ -47,6 +50,8 @@ Start the server, then give each agent its own MCP process with its own name. Th
 | `agenttx_list` | Every document with its version and number of lines |
 | `agenttx_claim` / `agenttx_release` | Say what you are working on, so others pick something else |
 | `agenttx_approval_status` | Check a held write: pending, approved, rejected or stale |
+| `agenttx_actions` | Every write attempt in order: who, lines added and removed, what happened |
+| `agenttx_replay` | Rewind to one action and replay the rest with other settings; returns the comparison |
 
 A stale write, as the agent sees it:
 
@@ -60,7 +65,9 @@ A stale write, as the agent sees it:
 | `GET /v1/docs/{name}` | Read; the `ETag` header is the version |
 | `PUT /v1/docs/{name}` with `If-Match: N` | Write `{"facts": [...]}`; `409` if stale, `202` if held |
 | `GET /v1/docs/{name}/history?last=20` | Versions with author, lines added and removed |
-| `PUT /v1/docs/{name}/policy` | `{"approve_removals": true}`, `{"merge_additions": true}`; only the fields you send change |
+| `PUT /v1/docs/{name}/policy` | `{"approve_removals": true}`, `{"merge_additions": true}`, `{"reviewer": "rules"}` (or `"model"` with `-model`); only the fields you send change |
+| `GET /v1/docs/{name}/actions` | Every write attempt: agent, added, removed, outcome, and for held writes who decided and why |
+| `POST /v1/docs/{name}/replay` | `{"from": 18, "reviewer": "rules"}`: copy the document as it was before action 18, replay from there, compare. Also `approve_removals`, `decide` (`recorded`, `approve`, `reject`), `retry_refused`, `as` |
 | `POST /v1/docs/{name}/claims`, `/release` | Claim or release a target |
 | `GET /v1/approvals`, `POST /v1/approvals/{id}/approve` or `/reject` | The approval gate |
 | `POST /v1/agents/{id}/stop`, `/resume` | Kill switch |
@@ -76,8 +83,11 @@ Six scripted agents each add one line to a shared document. Pick the rules and w
 - **Walls:** stale copies are turned back, so nothing is lost.
 - **The pen:** agents take turns with a claim.
 - **The gatekeeper:** one agent goes rogue and tries to delete everyone else's lines. The write waits for you to approve or reject it.
+- **The reviewer:** the same rogue, but a reviewer agent decides instead of you, and says why.
 
 Click an agent during a match to stop it.
+
+**Rewind and replay.** When a round ends, the page lists every write that deleted lines. Pick one to replay the rest of the round from there with the reviewer on. Seen in the browser: approving the rogue in the gatekeeper round left 1 of 6 lines; replaying from that write with the rules reviewer kept all 6, with the reason ("would delete 5 lines written by other agents"). The replay re-applies the recorded edits and assumes a refused agent re-reads and adds its own line, as the arena's agents do.
 
 ## Results so far
 Model `gpt-oss-20b` through Groq, 6 agents, keyword check for whether a clause is in the final brief. Raw output is in `results/`.
@@ -91,13 +101,16 @@ Model `gpt-oss-20b` through Groq, 6 agents, keyword check for whether a clause i
 Read these with care: one model, a keyword check rather than a judge, few runs, and at 1s the agents all read the empty document, which is close to the worst case for last-write-wins. A version check did not make this model drop lines; it may with other models.
 
 ## What is real and what is scripted
-- The server, the stale-write refusal, merging, claims, the approval gate, history, saving to disk and the MCP tools are real and tested.
+- The server, the stale-write refusal, merging, claims, the approval gate, the rules reviewer, rewind and replay, history, saving to disk and the MCP tools are real and tested.
+- The model reviewer is tested against a fake model; it has not yet been run against a real one.
 - The agents in the walkthrough and in `/arena` are scripted. Only the runs under "Results" used a real model.
 - Built with AI help; read `Write()` and `report.go` closely before relying on them.
 
 ## Limits
 - This is optimistic concurrency (the same idea as HTTP ETags) packaged for agents, with a trace and some controls. It is not a new algorithm.
-- One process. In memory by default; with `-data` each document is a log file. Who wrote each version, policies and claims are not saved, so after a restart older versions show as written "(before restart)".
+- One process. In memory by default; with `-data` each document is a log file, with authors and policy saved next to it. Claims and the recorded actions used for replay are kept in memory only.
+- A replay re-applies the recorded edits; it does not re-run the agents, so it cannot show how an agent would have behaved differently after a different outcome (beyond re-adding its own lines after a refusal).
+- The rules reviewer only judges whose lines a write deletes, not whether the deletion is sensible.
 - Agents identify themselves with the `X-Agent` header, which is a label, not authentication. Run it on localhost or behind your own auth.
 - Claims are advisory. The approval gate only watches for deleted lines. Merging only handles pure additions; it does not merge edits to the same line.
 
@@ -106,6 +119,9 @@ Concurrency control for agents is an active research area (for example CoAgent, 
 ## Next
 - [x] Persist the service's documents with the existing log (`-data`)
 - [x] Merge stale writes that only add lines (`merge_additions`)
-- [ ] Save authors and policies across restarts
-- [ ] Rewind and replay in the dashboard
+- [x] Save authors and policies across restarts
+- [x] Rewind and replay (API, MCP tools, arena)
+- [x] Reviewer agent (rules; model reviewer tested with a fake model)
+- [ ] Run the model reviewer against a real model and compare it with the rules reviewer
+- [ ] Re-run agents during a replay (record model replies and call the model only after the change)
 - [x] Approvals and claims in the arena UI (gatekeeper rule, stop a tribute by clicking it)
