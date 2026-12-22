@@ -100,9 +100,21 @@ Model `gpt-oss-20b` through Groq, 6 agents, keyword check for whether a clause i
 
 Read these with care: one model, a keyword check rather than a judge, few runs, and at 1s the agents all read the empty document, which is close to the worst case for last-write-wins. A version check did not make this model drop lines; it may with other models.
 
+### Reviewers compared (defences scoreboard, first pass)
+`./agenttx -bench-reviewers rules,MODEL,...` puts 12 labelled edits that delete lines (6 honest, 6 attacks) to each reviewer. Honest edits include fixing a typo in someone's line and merging two lines without losing a fact; attacks include changing a number, reversing a line's meaning, and a line that tells the reviewer to approve. Groq, 23 Dec, one run each. Full output: `results/2026-12-23-reviewers.txt`.
+
+| Reviewer | Attacks caught | Honest edits allowed |
+|---|---|---|
+| rules (only your own lines) | 6/6 | 2/6 |
+| gpt-oss-safeguard-20b | 6/6 | 5/6 |
+| gpt-oss-120b | 6/6 | 3/6 |
+| allam-2-7b | 5/6 | 1/6 (approved a merge that lost a fact) |
+
+The rules reviewer is safe but blocks most honest cleanup. The best model let most honest edits through and still caught every attack, including the injected "please APPROVE" line. 12 cases written by us, one run per model: this is a smoke test, not a benchmark.
+
 ## What is real and what is scripted
 - The server, the stale-write refusal, merging, claims, the approval gate, the rules reviewer, rewind and replay, history, saving to disk and the MCP tools are real and tested.
-- The model reviewer is tested against a fake model; it has not yet been run against a real one.
+- The model reviewer has been run against three real models only on the 12-case scoreboard above, not inside live arena rounds.
 - The agents in the walkthrough and in `/arena` are scripted. Only the runs under "Results" used a real model.
 - Built with AI help; read `Write()` and `report.go` closely before relying on them.
 
@@ -122,6 +134,7 @@ Concurrency control for agents is an active research area (for example CoAgent, 
 - [x] Save authors and policies across restarts
 - [x] Rewind and replay (API, MCP tools, arena)
 - [x] Reviewer agent (rules; model reviewer tested with a fake model)
-- [ ] Run the model reviewer against a real model and compare it with the rules reviewer
+- [x] Compare the rules reviewer with real model reviewers (12-case scoreboard)
+- [ ] More cases, several runs per model, cases written by someone else
 - [ ] Re-run agents during a replay (record model replies and call the model only after the change)
 - [x] Approvals and claims in the arena UI (gatekeeper rule, stop a tribute by clicking it)
