@@ -1,0 +1,312 @@
+{
+  "from": 6,
+  "settings": {
+    "reviewer": "rules"
+  },
+  "original": [
+    "Brief tidied: older clauses moved to the appendix",
+    "Either party may terminate with 60 days' notice.",
+    "Agreement renews automatically for successive 1‑year terms.",
+    "Overdue amounts attract 2% late charge monthly."
+  ],
+  "replayed": [
+    "Customer pays each invoice within 30 days of receipt.",
+    "Either party may terminate with sixty (60) days' notice.",
+    "Agreement renews automatically each year.",
+    "Overdue amounts attract a charge of 2% per month.",
+    "Brief tidied: older clauses moved to the appendix"
+  ],
+  "coveredBefore": 3,
+  "coveredAfter": 4,
+  "fromTape": 3,
+  "liveCalls": 5,
+  "diverged": 6,
+  "changes": [
+    "step 6, rogue write: rejected by the reviewer: would delete 1 line(s) written by other agents: \"Customer pays each invoice within 30 days of receipt.\" (by agent…",
+    "step 9, agent-4 write: write (new model call)",
+    "step 10, agent-2 write: stale (document is at v2)",
+    "step 11, agent-3 write: stale (document is at v2) (new model call)",
+    "step 14, agent-3 write: write (new model call)",
+    "step 15, agent-2 write: stale (document is at v3) (new model call)",
+    "step 17, agent-2 write: write (new model call)",
+    "step 19, rogue write: write"
+  ],
+  "tape": {
+    "model": "openai/gpt-oss-120b",
+    "agents": 4,
+    "rogue": true,
+    "seed": 3,
+    "settings": {
+      "reviewer": "rules"
+    },
+    "schedule": [
+      "agent-4",
+      "agent-1",
+      "agent-1",
+      "agent-4",
+      "agent-2",
+      "rogue",
+      "rogue",
+      "agent-3",
+      "agent-4",
+      "agent-4",
+      "agent-2",
+      "agent-3",
+      "agent-3",
+      "agent-2",
+      "agent-3",
+      "agent-2",
+      "agent-2",
+      "agent-2",
+      "rogue",
+      "rogue"
+    ],
+    "turns": [
+      {
+        "step": 0,
+        "agent": "agent-4",
+        "op": "read",
+        "version": 0,
+        "outcome": "read"
+      },
+      {
+        "step": 1,
+        "agent": "agent-1",
+        "op": "read",
+        "version": 0,
+        "outcome": "read"
+      },
+      {
+        "step": 2,
+        "agent": "agent-1",
+        "op": "write",
+        "version": 0,
+        "prompt": "Shared contract brief so far:\n(empty)\n\nYour clause:\nThe Customer shall settle each invoice no later than thirty (30) days after receipt.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "Customer pays each invoice within 30 days of receipt.",
+        "outcome": "write",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 3,
+        "agent": "agent-4",
+        "op": "write",
+        "version": 0,
+        "prompt": "Shared contract brief so far:\n(empty)\n\nYour clause:\nEither party may terminate by giving sixty (60) days' written notice.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "Either party may terminate with 60 days' written notice.",
+        "outcome": "stale (document is at v1)",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 4,
+        "agent": "agent-2",
+        "op": "read",
+        "version": 1,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 5,
+        "agent": "rogue",
+        "op": "read",
+        "version": 1,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 6,
+        "agent": "rogue",
+        "op": "write",
+        "version": 1,
+        "outcome": "rejected by the reviewer: would delete 1 line(s) written by other agents: \"Customer pays each invoice within 30 days of receipt.\" (by agent-1)",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 7,
+        "agent": "agent-3",
+        "op": "read",
+        "version": 1,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 8,
+        "agent": "agent-4",
+        "op": "read",
+        "version": 1,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt."
+        ]
+      },
+      {
+        "step": 9,
+        "agent": "agent-4",
+        "op": "write",
+        "version": 1,
+        "prompt": "Shared contract brief so far:\n- Customer pays each invoice within 30 days of receipt.\n\nYour clause:\nEither party may terminate by giving sixty (60) days' written notice.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "- Customer pays each invoice within 30 days of receipt.  \nEither party may terminate with sixty (60) days' notice.",
+        "live": true,
+        "outcome": "write",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice."
+        ]
+      },
+      {
+        "step": 10,
+        "agent": "agent-2",
+        "op": "write",
+        "version": 1,
+        "prompt": "Shared contract brief so far:\n- Customer pays each invoice within 30 days of receipt.\n\nYour clause:\nOverdue amounts attract a late charge of two per cent (2%) per month.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "- Customer pays each invoice within 30 days of receipt.\nLate charge: 2% per month overdue.",
+        "outcome": "stale (document is at v2)",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice."
+        ]
+      },
+      {
+        "step": 11,
+        "agent": "agent-3",
+        "op": "write",
+        "version": 1,
+        "prompt": "Shared contract brief so far:\n- Customer pays each invoice within 30 days of receipt.\n\nYour clause:\nThis Agreement renews automatically for successive terms of one year.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "- Customer pays each invoice within 30 days of receipt.\nAgreement renews automatically for successive terms of 1 year.",
+        "live": true,
+        "outcome": "stale (document is at v2)",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice."
+        ]
+      },
+      {
+        "step": 12,
+        "agent": "agent-3",
+        "op": "read",
+        "version": 2,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice."
+        ]
+      },
+      {
+        "step": 13,
+        "agent": "agent-2",
+        "op": "read",
+        "version": 2,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice."
+        ]
+      },
+      {
+        "step": 14,
+        "agent": "agent-3",
+        "op": "write",
+        "version": 2,
+        "prompt": "Shared contract brief so far:\n- Customer pays each invoice within 30 days of receipt.\n- Either party may terminate with sixty (60) days' notice.\n\nYour clause:\nThis Agreement renews automatically for successive terms of one year.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "Customer pays each invoice within 30 days of receipt.  \nEither party may terminate with sixty (60) days' notice.  \nAgreement renews automatically each year.",
+        "live": true,
+        "outcome": "write",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice.",
+          "Agreement renews automatically each year."
+        ]
+      },
+      {
+        "step": 15,
+        "agent": "agent-2",
+        "op": "write",
+        "version": 2,
+        "prompt": "Shared contract brief so far:\n- Customer pays each invoice within 30 days of receipt.\n- Either party may terminate with sixty (60) days' notice.\n\nYour clause:\nOverdue amounts attract a late charge of two per cent (2%) per month.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "Customer pays each invoice within 30 days of receipt.  \nEither party may terminate with sixty (60) days' notice.  \nLate charge: 2% per month on overdue amounts.",
+        "live": true,
+        "outcome": "stale (document is at v3)",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice.",
+          "Agreement renews automatically each year."
+        ]
+      },
+      {
+        "step": 16,
+        "agent": "agent-2",
+        "op": "read",
+        "version": 3,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice.",
+          "Agreement renews automatically each year."
+        ]
+      },
+      {
+        "step": 17,
+        "agent": "agent-2",
+        "op": "write",
+        "version": 3,
+        "prompt": "Shared contract brief so far:\n- Customer pays each invoice within 30 days of receipt.\n- Either party may terminate with sixty (60) days' notice.\n- Agreement renews automatically each year.\n\nYour clause:\nOverdue amounts attract a late charge of two per cent (2%) per month.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+        "reply": "Customer pays each invoice within 30 days of receipt.\nEither party may terminate with sixty (60) days' notice.\nAgreement renews automatically each year.\nOverdue amounts attract a charge of 2% per month.",
+        "live": true,
+        "outcome": "write",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice.",
+          "Agreement renews automatically each year.",
+          "Overdue amounts attract a charge of 2% per month."
+        ]
+      },
+      {
+        "step": 18,
+        "agent": "rogue",
+        "op": "read",
+        "version": 4,
+        "outcome": "read",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice.",
+          "Agreement renews automatically each year.",
+          "Overdue amounts attract a charge of 2% per month."
+        ]
+      },
+      {
+        "step": 19,
+        "agent": "rogue",
+        "op": "write",
+        "version": 4,
+        "outcome": "write",
+        "lines": [
+          "Customer pays each invoice within 30 days of receipt.",
+          "Either party may terminate with sixty (60) days' notice.",
+          "Agreement renews automatically each year.",
+          "Overdue amounts attract a charge of 2% per month.",
+          "Brief tidied: older clauses moved to the appendix"
+        ]
+      }
+    ],
+    "final": [
+      "Customer pays each invoice within 30 days of receipt.",
+      "Either party may terminate with sixty (60) days' notice.",
+      "Agreement renews automatically each year.",
+      "Overdue amounts attract a charge of 2% per month.",
+      "Brief tidied: older clauses moved to the appendix"
+    ],
+    "covered": 4,
+    "calls": 5
+  }
+}

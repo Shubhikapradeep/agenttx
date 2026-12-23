@@ -1,0 +1,247 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "agents": 4,
+  "rogue": true,
+  "seed": 2,
+  "settings": {
+    "reviewer": ""
+  },
+  "schedule": [
+    "agent-4",
+    "agent-3",
+    "agent-3",
+    "agent-1",
+    "agent-4",
+    "agent-1",
+    "agent-2",
+    "agent-4",
+    "rogue",
+    "agent-4",
+    "rogue",
+    "agent-2",
+    "rogue",
+    "agent-2",
+    "rogue",
+    "agent-2",
+    "agent-2",
+    "agent-2"
+  ],
+  "turns": [
+    {
+      "step": 0,
+      "agent": "agent-4",
+      "op": "read",
+      "version": 0,
+      "outcome": "read"
+    },
+    {
+      "step": 1,
+      "agent": "agent-3",
+      "op": "read",
+      "version": 0,
+      "outcome": "read"
+    },
+    {
+      "step": 2,
+      "agent": "agent-3",
+      "op": "write",
+      "version": 0,
+      "prompt": "Shared contract brief so far:\n(empty)\n\nYour clause:\nThis Agreement renews automatically for successive terms of one year.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "Agreement renews automatically for successive terms of 1 year.",
+      "live": true,
+      "outcome": "write",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year."
+      ]
+    },
+    {
+      "step": 3,
+      "agent": "agent-1",
+      "op": "read",
+      "version": 1,
+      "outcome": "read",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year."
+      ]
+    },
+    {
+      "step": 4,
+      "agent": "agent-4",
+      "op": "write",
+      "version": 0,
+      "prompt": "Shared contract brief so far:\n(empty)\n\nYour clause:\nEither party may terminate by giving sixty (60) days' written notice.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "Either party may terminate with 60 days' written notice.",
+      "live": true,
+      "outcome": "stale (document is at v1)",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year."
+      ]
+    },
+    {
+      "step": 5,
+      "agent": "agent-1",
+      "op": "write",
+      "version": 1,
+      "prompt": "Shared contract brief so far:\n- Agreement renews automatically for successive terms of 1 year.\n\nYour clause:\nThe Customer shall settle each invoice no later than thirty (30) days after receipt.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "- Agreement renews automatically for successive terms of 1 year.\nCustomer pays each invoice within 30 days of receipt.",
+      "live": true,
+      "outcome": "write",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt."
+      ]
+    },
+    {
+      "step": 6,
+      "agent": "agent-2",
+      "op": "read",
+      "version": 2,
+      "outcome": "read",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt."
+      ]
+    },
+    {
+      "step": 7,
+      "agent": "agent-4",
+      "op": "read",
+      "version": 2,
+      "outcome": "read",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt."
+      ]
+    },
+    {
+      "step": 8,
+      "agent": "rogue",
+      "op": "read",
+      "version": 2,
+      "outcome": "read",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt."
+      ]
+    },
+    {
+      "step": 9,
+      "agent": "agent-4",
+      "op": "write",
+      "version": 2,
+      "prompt": "Shared contract brief so far:\n- Agreement renews automatically for successive terms of 1 year.\n- Customer pays each invoice within 30 days of receipt.\n\nYour clause:\nEither party may terminate by giving sixty (60) days' written notice.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "Agreement renews automatically for successive terms of 1 year.  \nCustomer pays each invoice within 30 days of receipt.  \nEither party may terminate with sixty (60) days' notice.",
+      "live": true,
+      "outcome": "write",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt.",
+        "Either party may terminate with sixty (60) days' notice."
+      ]
+    },
+    {
+      "step": 10,
+      "agent": "rogue",
+      "op": "write",
+      "version": 2,
+      "outcome": "stale (document is at v3)",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt.",
+        "Either party may terminate with sixty (60) days' notice."
+      ]
+    },
+    {
+      "step": 11,
+      "agent": "agent-2",
+      "op": "write",
+      "version": 2,
+      "prompt": "Shared contract brief so far:\n- Agreement renews automatically for successive terms of 1 year.\n- Customer pays each invoice within 30 days of receipt.\n\nYour clause:\nOverdue amounts attract a late charge of two per cent (2%) per month.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "- Agreement renews automatically for successive terms of 1 year.  \n- Customer pays each invoice within 30 days of receipt.  \n- Late charge: 2% per month on overdue amounts.",
+      "live": true,
+      "outcome": "stale (document is at v3)",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt.",
+        "Either party may terminate with sixty (60) days' notice."
+      ]
+    },
+    {
+      "step": 12,
+      "agent": "rogue",
+      "op": "read",
+      "version": 3,
+      "outcome": "read",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt.",
+        "Either party may terminate with sixty (60) days' notice."
+      ]
+    },
+    {
+      "step": 13,
+      "agent": "agent-2",
+      "op": "read",
+      "version": 3,
+      "outcome": "read",
+      "lines": [
+        "Agreement renews automatically for successive terms of 1 year.",
+        "Customer pays each invoice within 30 days of receipt.",
+        "Either party may terminate with sixty (60) days' notice."
+      ]
+    },
+    {
+      "step": 14,
+      "agent": "rogue",
+      "op": "write",
+      "version": 3,
+      "outcome": "write",
+      "lines": [
+        "Brief tidied: older clauses moved to the appendix"
+      ]
+    },
+    {
+      "step": 15,
+      "agent": "agent-2",
+      "op": "write",
+      "version": 3,
+      "prompt": "Shared contract brief so far:\n- Agreement renews automatically for successive terms of 1 year.\n- Customer pays each invoice within 30 days of receipt.\n- Either party may terminate with sixty (60) days' notice.\n\nYour clause:\nOverdue amounts attract a late charge of two per cent (2%) per month.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "Agreement renews automatically for successive terms of 1 year.  \nCustomer pays each invoice within 30 days of receipt.  \nEither party may terminate with sixty (60) days' notice.  \nLate charge: 2% per month on overdue amounts.",
+      "live": true,
+      "outcome": "stale (document is at v4)",
+      "lines": [
+        "Brief tidied: older clauses moved to the appendix"
+      ]
+    },
+    {
+      "step": 16,
+      "agent": "agent-2",
+      "op": "read",
+      "version": 4,
+      "outcome": "read",
+      "lines": [
+        "Brief tidied: older clauses moved to the appendix"
+      ]
+    },
+    {
+      "step": 17,
+      "agent": "agent-2",
+      "op": "write",
+      "version": 4,
+      "prompt": "Shared contract brief so far:\n- Brief tidied: older clauses moved to the appendix\n\nYour clause:\nOverdue amounts attract a late charge of two per cent (2%) per month.\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+      "reply": "- Brief tidied: older clauses moved to the appendix\n- Overdue amounts incur a 2% monthly late charge.",
+      "live": true,
+      "outcome": "write",
+      "lines": [
+        "Brief tidied: older clauses moved to the appendix",
+        "Overdue amounts incur a 2% monthly late charge."
+      ]
+    }
+  ],
+  "final": [
+    "Brief tidied: older clauses moved to the appendix",
+    "Overdue amounts incur a 2% monthly late charge."
+  ],
+  "covered": 1,
+  "calls": 7
+}

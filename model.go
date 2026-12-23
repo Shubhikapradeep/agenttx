@@ -78,15 +78,24 @@ func (m *Model) Think(agent int, doc Doc) (string, error) {
 // this agent's clause added. Unlike Think, the model decides what the new
 // document contains, so it can leave lines out.
 func (m *Model) Rewrite(agent int, doc Doc) ([]string, error) {
+	reply, err := m.chat(rewritePrompt(agent, doc))
+	if err != nil {
+		return nil, err
+	}
+	return parseLines(reply)
+}
+
+func rewritePrompt(agent int, doc Doc) string {
 	current := "(empty)"
 	if len(doc.Facts) > 0 {
 		current = "- " + strings.Join(doc.Facts, "\n- ")
 	}
-	reply, err := m.chat(fmt.Sprintf("Shared contract brief so far:\n%s\n\nYour clause:\n%s\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
-		current, clauses[agent%len(clauses)].text))
-	if err != nil {
-		return nil, err
-	}
+	return fmt.Sprintf("Shared contract brief so far:\n%s\n\nYour clause:\n%s\n\nReturn the full updated brief: every existing line, then one new line of under 10 words for your clause, keeping any number as digits. One line per fact. Reply with the lines only.",
+		current, clauses[agent%len(clauses)].text)
+}
+
+// parseLines turns a model reply into document lines, dropping bullets and numbering.
+func parseLines(reply string) ([]string, error) {
 	var out []string
 	for _, l := range strings.Split(reply, "\n") {
 		if l = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "-*0123456789.) ")); l != "" {

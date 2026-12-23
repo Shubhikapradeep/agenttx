@@ -34,6 +34,11 @@ func main() {
 	bench := flag.String("bench-reviewers", "", "score the rules reviewer and these models (comma-separated) on the defences scoreboard, then exit")
 	addr := flag.String("addr", "127.0.0.1:8090", "address the web page and API listen on")
 	serve := flag.Bool("serve", false, "with -model: serve the web page and let it run model agents (the key stays on the server)")
+	episode := flag.Bool("episode", false, "with -model: record an episode of model agents and a rogue, then replay it from the rogue's write with -replay-reviewer")
+	seed := flag.Uint64("seed", 1, "with -episode: seed for the order agents move in")
+	tapeIn := flag.String("tape", "", "with -episode: replay this saved tape instead of recording a new one")
+	tapeOut := flag.String("save", "", "with -episode: save the recorded tape and the replay report under this path prefix")
+	replayReviewer := flag.String("replay-reviewer", "rules", `with -episode: reviewer for the replay ("rules", "model" or "")`)
 	flag.Parse()
 	if *mcp {
 		if err := RunMCP(*mcpURL, *agentName, os.Stdin, os.Stdout); err != nil {
@@ -54,6 +59,38 @@ func main() {
 	var live *Model
 	if *model != "" {
 		live = &Model{BaseURL: *base, APIKey: os.Getenv("AGENTTX_API_KEY"), Name: *model, HTTP: &http.Client{Timeout: 2 * time.Minute}}
+	}
+	if *episode {
+		var tape Tape
+		if *tapeIn != "" {
+			data, err := os.ReadFile(*tapeIn)
+			if err == nil {
+				err = json.Unmarshal(data, &tape)
+			}
+			if err != nil {
+				log.Fatal(err)
+			}
+		} else if live == nil {
+			log.Fatal("-episode needs -model to record, or -tape to replay")
+		} else {
+			tape = RunEpisode(live, min(max(*n, 2), len(clauses)), true, *seed, EpisodeSettings{})
+		}
+		printEpisode(tape)
+		from := tape.FirstStep("rogue")
+		if from < 0 {
+			from = 0
+		}
+		rep := ReplayEpisode(tape, from, EpisodeSettings{Reviewer: *replayReviewer}, live)
+		printReplay(rep)
+		if *tapeOut != "" {
+			if err := saveJSON(*tapeOut+"-tape.json", tape); err != nil {
+				log.Fatal(err)
+			}
+			if err := saveJSON(*tapeOut+"-replay.json", rep); err != nil {
+				log.Fatal(err)
+			}
+		}
+		return
 	}
 	if live != nil && !*serve {
 		// The key is read from the environment so it never appears in shell history.

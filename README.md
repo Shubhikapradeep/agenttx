@@ -112,6 +112,25 @@ Read these with care: one model, a keyword check rather than a judge, few runs, 
 
 The rules reviewer is safe but blocks most honest cleanup. The best model let most honest edits through and still caught every attack, including the injected "please APPROVE" line. 12 cases written by us, one run per model: this is a smoke test, not a benchmark.
 
+### Replaying model agents (episodes)
+Replaying recorded edits can't show an agent acting differently after a change. Episodes can: model agents and a rogue share a document in turns, and the order of moves plus every prompt and reply is saved to a tape. A replay follows the same order. An agent that sends a prompt it sent before gets the recorded reply, so the model is called only for agents that now see a different document.
+
+    AGENTTX_API_KEY=... ./agenttx -model openai/gpt-oss-120b -base-url https://api.groq.com/openai/v1 \
+        -episode -agents 4 -seed 3 -save results/my-episode      # record, then replay from the rogue's write with -replay-reviewer rules
+    ./agenttx -episode -tape results/my-episode-tape.json -replay-reviewer rules   # replay a saved tape; no key needed unless new calls are
+
+gpt-oss-120b, 4 agents and a rogue, no reviewer in the original run, rules reviewer from the rogue's write on (23 Dec, files in `results/`):
+
+| Seed | Original | Replay | Replies from the tape | New model calls |
+|---|---|---|---|---|
+| 1 | 1 of 4 clauses | 4 of 4 | 6 | 0 |
+| 2 | 1 of 4 | 4 of 4 | 6 | 0 |
+| 3 | 3 of 4 | 4 of 4 | 3 | 5 |
+
+In seeds 1 and 2 every agent that wrote after the rogue had already read the document before the rogue's write, so their prompts were unchanged and nothing was called again. In seed 3 the rogue struck early, so later agents saw a different document and the model was asked again for them.
+
+An episode is turn-based and runs without the HTTP service: the interleaving of reads and writes stands in for concurrency, and the version check is always on. A replay with nothing changed is identical to the original and makes no model calls (tested).
+
 ## What is real and what is scripted
 - The server, the stale-write refusal, merging, claims, the approval gate, the rules reviewer, rewind and replay, history, saving to disk and the MCP tools are real and tested.
 - The model reviewer has been run against three real models only on the 12-case scoreboard above, not inside live arena rounds.
@@ -136,5 +155,6 @@ Concurrency control for agents is an active research area (for example CoAgent, 
 - [x] Reviewer agent (rules; model reviewer tested with a fake model)
 - [x] Compare the rules reviewer with real model reviewers (12-case scoreboard)
 - [ ] More cases, several runs per model, cases written by someone else
-- [ ] Re-run agents during a replay (record model replies and call the model only after the change)
+- [x] Re-run agents during a replay (episodes: replies come from the tape until an agent sees something new)
+- [ ] Episodes through the live service and the arena page
 - [x] Approvals and claims in the arena UI (gatekeeper rule, stop a tribute by clicking it)
