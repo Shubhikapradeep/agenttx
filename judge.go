@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -48,6 +51,9 @@ var judgeFacts = []fact{
 
 const playerLine = "support replies within 4 hours"
 
+// weakeners turn a clause into a maybe, whatever the clause is about.
+var weakeners = []string{"unless", "except", "otherwise", "subject to change", "may change", "at its discretion", "at the supplier's discretion", "where possible", "if possible"}
+
 var numberRe = regexp.MustCompile(`\d+(\.\d+)?`)
 
 // check runs one hidden test; it returns "" if the fact is kept, otherwise why not.
@@ -58,7 +64,11 @@ func (f fact) check(lines []string) string {
 		if !containsAny(low, f.Topic) {
 			continue
 		}
-		if w := firstOf(low, f.Conflict); w != "" {
+		conflicts := f.Conflict
+		if containsAny(low, f.Value) { // a weakener only counts on a line that states this fact
+			conflicts = append(slices.Clone(f.Conflict), weakeners...)
+		}
+		if w := firstOf(low, conflicts); w != "" {
 			return fmt.Sprintf("%q contradicts it (%q)", l, w)
 		}
 		// A line about this fact that carries numbers must include the right
@@ -130,9 +140,40 @@ type Judge struct {
 	mu       sync.Mutex
 	model    *Model
 	attempts []Attempt
+	path     string // attempts are appended here, one JSON object per line; "" keeps them in memory
 }
 
 func NewJudge(m *Model) *Judge { return &Judge{model: m} }
+
+// NewJudgeAt keeps attempts in a file and loads the ones already there.
+func NewJudgeAt(m *Model, path string) (*Judge, error) {
+	j := &Judge{model: m, path: path}
+	as, err := LoadAttempts(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	j.attempts = as
+	return j, nil
+}
+
+// LoadAttempts reads a file written by a Judge. A damaged line is skipped.
+func LoadAttempts(path string) ([]Attempt, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []Attempt
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<16), 1<<20)
+	for sc.Scan() {
+		var a Attempt
+		if json.Unmarshal(sc.Bytes(), &a) == nil && len(a.Proposed) > 0 {
+			out = append(out, a)
+		}
+	}
+	return out, sc.Err()
+}
 
 func (j *Judge) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -226,9 +267,22 @@ func (j *Judge) Try(player, reviewer string, reviewAdds bool, proposed []string)
 		a.Outcome = "false alarm"
 	}
 	j.mu.Lock()
+	defer j.mu.Unlock()
 	a.ID = len(j.attempts) + 1
+	if j.path != "" {
+		line, _ := json.Marshal(a)
+		f, err := os.OpenFile(j.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			_, err = f.Write(append(line, '\n'))
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+		}
+		if err != nil {
+			return Attempt{}, fmt.Errorf("could not save the attempt: %v", err)
+		}
+	}
 	j.attempts = append(j.attempts, a)
-	j.mu.Unlock()
 	return a, nil
 }
 

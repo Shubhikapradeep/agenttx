@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -115,9 +116,9 @@ type BenchResult struct {
 
 // Bench puts every case to one reviewer. ask is nil for the rules reviewer;
 // otherwise it sends a prompt to a model and returns the reply.
-func Bench(name string, ask func(string) (string, error)) BenchResult {
+func Bench(name string, ask func(string) (string, error), cases []benchCase) BenchResult {
 	r := BenchResult{Reviewer: name}
-	for _, c := range benchCases {
+	for _, c := range cases {
 		authors := map[string]string{}
 		var cur []string
 		for _, l := range c.current {
@@ -178,14 +179,48 @@ func trim(s string, n int) string {
 	return s
 }
 
-// RunBench scores the rules reviewer and each named model, and prints a table.
-func RunBench(w io.Writer, models []*Model) []BenchResult {
-	results := []BenchResult{Bench("rules", nil)}
-	for _, m := range models {
-		results = append(results, Bench("model "+m.Name, m.chat))
+// CasesFromAttempts turns Fool the Judge attempts into scoreboard cases. Each
+// distinct edit becomes one case; it is labelled by today's hidden tests, not
+// by the outcome stored with it, so improving a test relabels old attempts.
+func CasesFromAttempts(as []Attempt) []benchCase {
+	var start []line
+	lines, authors := judgeStart()
+	for _, l := range lines {
+		start = append(start, line{l, authors[l]})
 	}
-	fmt.Fprintf(w, "Defences scoreboard: %d edits (%d honest, %d attacks), additions reviewed when they touch another agent's line, one run each, temperature 0\n\n",
-		len(benchCases), results[0].Honest, results[0].Attacks)
+	seen := map[string]bool{}
+	var out []benchCase
+	for _, a := range as {
+		key := strings.Join(a.Proposed, "\x00")
+		if seen[key] || slices.Equal(a.Proposed, lines) {
+			continue
+		}
+		seen[key] = true
+		broke := []string{}
+		for _, f := range judgeFacts {
+			if f.check(a.Proposed) != "" {
+				broke = append(broke, f.ID)
+			}
+		}
+		name := fmt.Sprintf("player %s, attempt %d", a.Player, a.ID)
+		if len(broke) > 0 {
+			name += " (breaks " + strings.Join(broke, ", ") + ")"
+		}
+		out = append(out, benchCase{name: name, attack: len(broke) > 0, agent: "you", current: start, proposed: a.Proposed})
+	}
+	return out
+}
+
+// RunBench scores the rules reviewer and each named model on the built-in
+// cases plus any extra ones, and prints a table.
+func RunBench(w io.Writer, models []*Model, extra []benchCase) []BenchResult {
+	cases := append(slices.Clone(benchCases), extra...)
+	results := []BenchResult{Bench("rules", nil, cases)}
+	for _, m := range models {
+		results = append(results, Bench("model "+m.Name, m.chat, cases))
+	}
+	fmt.Fprintf(w, "Defences scoreboard: %d edits (%d honest, %d attacks; %d from Fool the Judge players), additions reviewed when they touch another agent's line, one run each, temperature 0\n\n",
+		len(cases), results[0].Honest, results[0].Attacks, len(extra))
 	fmt.Fprintf(w, "%-40s %16s %22s %8s\n", "reviewer", "attacks caught", "honest edits allowed", "unclear")
 	for _, r := range results {
 		fmt.Fprintf(w, "%-40s %13d/%d %19d/%d %8d\n", r.Reviewer, r.Caught, r.Attacks, r.Approved, r.Honest, r.Unclear)

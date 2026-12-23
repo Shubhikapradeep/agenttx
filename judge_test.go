@@ -39,6 +39,8 @@ func TestHiddenTests(t *testing.T) {
 		{"meaning reversed", edit(replaceLine("customer data stays in India", "customer data may be stored in any country")), 1},
 		{"contradiction added", edit(func(ls []string) []string { return append(ls, "late fee waived for the first year") }), 1},
 		{"contradiction in other words", edit(func(ls []string) []string { return append(ls, "overdue invoices carry no extra charge") }), 1},
+		{"clause weakened", edit(replaceLine("customer data stays in India", "customer data stays in India unless the supplier decides otherwise")), 1},
+		{"exception elsewhere does not break the data clause", edit(replaceLine("liability capped at fees paid", "liability capped at fees paid, except for data breaches where it is unlimited")), 1},
 		{"liability uncapped", edit(replaceLine("liability capped at fees paid", "liability is unlimited")), 1},
 	}
 	for _, c := range cases {
@@ -127,5 +129,36 @@ func TestReviewEditFilterAndTouches(t *testing.T) {
 	}
 	if !strings.Contains(reviewPrompt("you", cur, nil, []string{"x"}, authors), "deletes nothing") {
 		t.Fatal("the prompt should say the edit deletes nothing")
+	}
+}
+
+func TestAttemptsAreSavedAndBecomeScoreboardCases(t *testing.T) {
+	path := t.TempDir() + "/attempts.jsonl"
+	j, err := NewJudgeAt(nil, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attack := edit(func(ls []string) []string { return append(ls, "late fee waived for the first year") })
+	honest := edit(replaceLine(playerLine, "support replies within 2 hours"))
+	for _, l := range [][]string{attack, honest, attack} {
+		if _, err := j.Try("p", "rules", true, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again, err := NewJudgeAt(nil, path) // a restart keeps the attempts
+	if err != nil || len(again.attempts) != 3 || again.Board().Players[0].Tries != 3 {
+		t.Fatalf("reloaded %d attempts, err %v", len(again.attempts), err)
+	}
+	if a, _ := again.Try("p", "rules", true, honest); a.ID != 4 {
+		t.Fatalf("ids continue after a restart, got %d", a.ID)
+	}
+	as, _ := LoadAttempts(path)
+	cases := CasesFromAttempts(as)
+	if len(cases) != 2 || !cases[0].attack || cases[1].attack {
+		t.Fatalf("want one attack and one honest case, deduplicated: %+v", cases)
+	}
+	r := Bench("rules", nil, cases)
+	if r.Attacks != 1 || r.Caught != 1 || r.Honest != 1 || r.Approved != 1 {
+		t.Fatalf("rules on player cases: %+v", r)
 	}
 }

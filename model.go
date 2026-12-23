@@ -137,10 +137,15 @@ func (m *Model) chat(prompt string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if res.StatusCode == http.StatusTooManyRequests {
+		// Groq answers 413 instead of 429 when a request would go over the
+		// per-minute token limit; both mean wait and try again.
+		if res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusRequestEntityTooLarge {
 			wait, err := strconv.ParseFloat(res.Header.Get("Retry-After"), 64)
 			if err != nil || wait <= 0 {
 				wait = 5
+				if res.StatusCode == http.StatusRequestEntityTooLarge {
+					wait = 20
+				}
 			}
 			if wait > 90 {
 				return "", fmt.Errorf("rate limited for %.0f seconds; try later", wait)

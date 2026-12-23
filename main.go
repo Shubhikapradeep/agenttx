@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -35,6 +36,8 @@ func main() {
 	agentName := flag.String("agent", "agent", "with -mcp: this agent's name in the trace")
 	data := flag.String("data", "", "keep documents in this folder so they survive a restart (default: in memory)")
 	bench := flag.String("bench-reviewers", "", "score the rules reviewer and these models (comma-separated) on the defences scoreboard, then exit")
+	judgeLog := flag.String("judge-log", "", "keep Fool the Judge attempts in this file (default: judge-attempts.jsonl in -data, or memory only)")
+	benchFrom := flag.String("bench-from", "", "with -bench-reviewers: also score the edits saved in this Fool the Judge attempts file")
 	addr := flag.String("addr", "127.0.0.1:8090", "address the web page and API listen on")
 	serve := flag.Bool("serve", false, "with -model: serve the web page and let it run model agents (the key stays on the server)")
 	episode := flag.Bool("episode", false, "with -model: record an episode of model agents and a rogue, then replay it from the rogue's write with -replay-reviewer")
@@ -56,7 +59,15 @@ func main() {
 				models = append(models, &Model{BaseURL: *base, APIKey: os.Getenv("AGENTTX_API_KEY"), Name: name, HTTP: &http.Client{Timeout: 2 * time.Minute}})
 			}
 		}
-		RunBench(os.Stdout, models)
+		var extra []benchCase
+		if *benchFrom != "" {
+			as, err := LoadAttempts(*benchFrom)
+			if err != nil {
+				log.Fatal(err)
+			}
+			extra = CasesFromAttempts(as)
+		}
+		RunBench(os.Stdout, models, extra)
 		return
 	}
 	var live *Model
@@ -111,7 +122,17 @@ func main() {
 	svc.model = live // lets a document use the model reviewer
 	http.Handle("/v1/", svc.Handler())
 	http.Handle("/arena/", NewArena(svc).Handler())
-	http.Handle("/judge/", NewJudge(live).Handler())
+	if *judgeLog == "" && *data != "" {
+		*judgeLog = filepath.Join(*data, "judge-attempts.jsonl")
+	}
+	judge := NewJudge(live)
+	if *judgeLog != "" {
+		var err error
+		if judge, err = NewJudgeAt(live, *judgeLog); err != nil {
+			log.Fatal(err)
+		}
+	}
+	http.Handle("/judge/", judge.Handler())
 	http.HandleFunc("GET /judge", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(judgePage)

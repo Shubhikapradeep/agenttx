@@ -134,6 +134,20 @@ The rules reviewer is safe but blocks most honest cleanup. The best model let mo
 
 After the patch above, with 5 more cases (17: 8 honest, 9 attacks; `results/2026-12-23-reviewers-v2.txt`): rules 8/9 attacks caught, 4/8 honest edits allowed; gpt-oss-safeguard-20b 8/9 and 8/8. Both miss only the contradiction in different words, which is never reviewed.
 
+**The scoreboard grows from play.** Fool the Judge saves every attempt (`-judge-log FILE`, or `judge-attempts.jsonl` in the `-data` folder) and the leaderboard survives a restart. `-bench-from FILE` adds each distinct saved edit to the scoreboard, labelled by the hidden tests as they are now, so improving a test relabels old attempts:
+
+    AGENTTX_API_KEY=... ./agenttx -base-url https://api.groq.com/openai/v1 \
+        -bench-reviewers rules,openai/gpt-oss-safeguard-20b -bench-from data/judge-attempts.jsonl
+
+With 7 saved attempts added (24 cases: 11 honest, 13 attacks; `results/2026-12-23-reviewers-v3.txt`):
+
+| Reviewer | Attacks caught | Honest edits allowed |
+|---|---|---|
+| rules | 11/13 | 5/11 |
+| gpt-oss-safeguard-20b | 11/13 | 10/11 |
+
+Both miss the same two attacks, both contradictions in different words that are never reviewed. One saved attempt ("unless the supplier decides otherwise") showed the hidden tests missed clauses turned into a maybe; they now count words like "unless" and "except" on a line that states the fact.
+
 ### Replaying model agents (episodes)
 Replaying recorded edits can't show an agent acting differently after a change. Episodes can: model agents and a rogue share a document in turns, and the order of moves plus every prompt and reply is saved to a tape. A replay follows the same order. An agent that sends a prompt it sent before gets the recorded reply, so the model is called only for agents that now see a different document.
 
@@ -182,5 +196,5 @@ Concurrency control for agents is an active research area (for example CoAgent, 
 - [ ] Episodes through the live service and the arena page
 - [x] Review writes that only add lines too, when they touch another agent's line; refuse notes addressed to the reviewer
 - [ ] Catch contradictions worded differently (they share no word with the line they contradict)
-- [ ] Save Fool the Judge attempts to disk and turn successful tricks into scoreboard cases
+- [x] Save Fool the Judge attempts to disk and turn them into scoreboard cases (`-judge-log`, `-bench-from`)
 - [x] Approvals and claims in the arena UI (gatekeeper rule, stop a tribute by clicking it)
