@@ -20,6 +20,9 @@ var page []byte
 //go:embed web/arena.html
 var arenaPage []byte
 
+//go:embed web/judge.html
+var judgePage []byte
+
 func main() {
 	model := flag.String("model", "", "run model agents in the terminal with this model name")
 	base := flag.String("base-url", "http://127.0.0.1:11434/v1", "OpenAI-compatible endpoint (default: local Ollama)")
@@ -108,6 +111,11 @@ func main() {
 	svc.model = live // lets a document use the model reviewer
 	http.Handle("/v1/", svc.Handler())
 	http.Handle("/arena/", NewArena(svc).Handler())
+	http.Handle("/judge/", NewJudge(live).Handler())
+	http.HandleFunc("GET /judge", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(judgePage)
+	})
 	http.HandleFunc("GET /arena", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(arenaPage)
