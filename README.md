@@ -87,7 +87,9 @@ Six scripted agents each add one line to a shared document. Pick the rules and w
 
 Click an agent during a match to stop it.
 
-**Rewind and replay.** When a round ends, the page lists every write that deleted lines. Pick one to replay the rest of the round from there with the reviewer on. Seen in the browser: approving the rogue in the gatekeeper round left 1 of 6 lines; replaying from that write with the rules reviewer kept all 6, with the reason ("would delete 5 lines written by other agents"). The replay re-applies the recorded edits and assumes a refused agent re-reads and adds its own line, as the arena's agents do.
+![Rewind and replay: the same round again with the reviewer on keeps all 6 lines](docs/replay.gif)
+
+**Rewind and replay.** When a round ends, the page lists every write that deleted lines. Pick one, and the round plays again on the board from just before that write: same moves, same order, but the reviewer turns back every write that deletes someone else's line. The original round is left as it was. Seen in the browser: approving the rogue in the gatekeeper round left 1 of 6 lines; replaying from that write with the rules reviewer kept all 6, with the reason ("would delete 5 lines written by other agents"). The replay re-applies the recorded edits and assumes a refused agent re-reads and adds its own line, as the arena's agents do.
 
 ## Results so far
 Model `gpt-oss-20b` through Groq, 6 agents, keyword check for whether a clause is in the final brief. Raw output is in `results/`.
