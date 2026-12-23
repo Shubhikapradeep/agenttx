@@ -21,6 +21,7 @@ h1 span{color:var(--gold)}
 #go{font:600 15px/1 inherit;letter-spacing:.12em;text-transform:uppercase;color:#1a1208;background:linear-gradient(#f0c565,#d99a2b);border:0;border-radius:12px;padding:15px 22px;cursor:pointer;box-shadow:0 8px 24px #e9b44c33}
 #go:disabled{opacity:.5;cursor:default}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.who{color:var(--mute);font-size:13.5px;margin:14px 0 0;max-width:900px}.who b{color:var(--ink)}
 .how{margin-top:22px;display:grid;grid-template-columns:minmax(220px,1fr) 3fr;gap:16px;align-items:stretch}
 @media(max-width:940px){.how{grid-template-columns:1fr}}
 .goal{background:linear-gradient(135deg,#e9b44c2e,#e0673a22);border:1px solid #e9b44c66;border-radius:16px;padding:14px 16px;font-size:14px}
@@ -95,6 +96,8 @@ svg{width:100%;height:auto;display:block}
    <li><i style="background:#ff5d73">4</i><span><b>Collide</b>if someone delivered first, a stale copy erases their line, unless the wall turns it back</span></li>
   </ol>
  </section>
+
+ <p class="who"><b>Who are the tributes?</b> Each one stands in for an AI agent working on the same document, like six coding agents editing one file. The name is the agent's ID: every write is signed with it, which is how AgentTx can tell you <i>who</i> erased <i>whose</i> line, how the reviewer decides whether a deletion is allowed, and how you stop one agent. Here the agents are simple scripts, so a round is free and you can rerun it as often as you like.</p>
  <div class="grid">
   <section class="stage" id="stage"><svg id="arena" viewBox="0 0 760 760" role="img" aria-label="The arena"></svg></section>
   <aside class="side">
@@ -233,7 +236,7 @@ async function rewind(m){
  const cut=acts.filter(a=>a.removed.length&&(a.outcome==='write'||a.outcome==='merged'||(a.outcome==='held'&&a.decision==='approved')));
  if(!cut.length){const p=document.createElement('em');p.className='m';p.textContent='No write deleted anything this round, so there is nothing to rewind to. Try No walls, or approve the rogue in The gatekeeper.';box.append(p);return}
  const intro=document.createElement('p');intro.className='m';intro.style.marginBottom='8px';
- intro.textContent='These writes deleted lines. Rewind to one and replay the rest of the round with the reviewer agent on: the same edits, re-applied in order.';box.append(intro);
+ intro.textContent='Each write below erased someone else\'s line. Rewind goes back to just before one of them. Replay runs the rest of the round again with the same moves in the same order, but this time a reviewer checks every write first. It answers "what if the reviewer had been on?" The original round is left as it was.';box.append(intro);
  for(const a of cut){
   const d=document.createElement('div');d.className='act';
   const p=document.createElement('div');p.textContent=`Step ${a.seq}: ${a.agent}'s write (${a.outcome==='held'?'approved at the gate':'landed'}) deleted:`;d.append(p);
