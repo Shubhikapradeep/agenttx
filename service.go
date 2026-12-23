@@ -86,13 +86,14 @@ type Approval struct {
 }
 
 type svcDoc struct {
-	store    *Versioned
-	authors  []string // authors[v-1] wrote version v
-	claims   map[string]Claim
-	gate     bool     // hold writes that delete lines for approval
-	merge    bool     // merge stale writes that only add lines
-	reviewer string   // "", "rules" or "model": decides held writes instead of a human
-	actions  []Action // every write attempt, for rewind and replay; kept in memory only
+	store      *Versioned
+	authors    []string // authors[v-1] wrote version v
+	claims     map[string]Claim
+	gate       bool     // hold writes that delete lines for approval
+	merge      bool     // merge stale writes that only add lines
+	reviewer   string   // "", "rules" or "model": decides held writes instead of a human
+	reviewAdds bool     // also hold writes that add lines touching other agents' lines
+	actions    []Action // every write attempt, for rewind and replay; kept in memory only
 }
 
 // TraceEvent is one request an agent made.
@@ -222,7 +223,7 @@ func (s *Service) open(name string) (*svcDoc, error) {
 			d.store = v
 			var m docMeta
 			if b, rerr := os.ReadFile(s.metaPath(name)); rerr == nil && json.Unmarshal(b, &m) == nil {
-				d.authors, d.gate, d.merge, d.reviewer = m.Authors, m.Gate, m.Merge, m.Reviewer
+				d.authors, d.gate, d.merge, d.reviewer, d.reviewAdds = m.Authors, m.Gate, m.Merge, m.Reviewer, m.ReviewAdds
 			}
 			// Versions with no saved author (older logs) are labelled as such.
 			for len(d.authors) < v.Read().Version {
@@ -238,10 +239,11 @@ func (s *Service) open(name string) (*svcDoc, error) {
 // docMeta is what is saved next to a document's log: who wrote each version
 // and the document's policy. Claims are short leases, so they are not saved.
 type docMeta struct {
-	Authors  []string `json:"authors"`
-	Gate     bool     `json:"approve_removals"`
-	Merge    bool     `json:"merge_additions"`
-	Reviewer string   `json:"reviewer,omitempty"`
+	Authors    []string `json:"authors"`
+	Gate       bool     `json:"approve_removals"`
+	Merge      bool     `json:"merge_additions"`
+	Reviewer   string   `json:"reviewer,omitempty"`
+	ReviewAdds bool     `json:"review_additions,omitempty"`
 }
 
 func (s *Service) metaPath(name string) string {
@@ -254,7 +256,7 @@ func (s *Service) saveMeta(name string, d *svcDoc) {
 	if s.dir == "" {
 		return
 	}
-	b, err := json.Marshal(docMeta{d.authors, d.gate, d.merge, d.reviewer})
+	b, err := json.Marshal(docMeta{d.authors, d.gate, d.merge, d.reviewer, d.reviewAdds})
 	if err != nil {
 		return
 	}
@@ -307,7 +309,8 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (d.gate || d.reviewer != "") && basedOn == cur.Version {
-		if removes := missingFrom(cur.Facts, body.Facts); len(removes) > 0 {
+		removes, adds := missingFrom(cur.Facts, body.Facts), missingFrom(body.Facts, cur.Facts)
+		if needsReview(agent, cur.Facts, removes, adds, lineAuthors(d), d.reviewAdds) {
 			s.nextID++
 			a := &Approval{ID: s.nextID, Doc: name, Agent: agent, BasedOn: basedOn, Facts: body.Facts, Removes: removes, Status: "pending"}
 			s.pending[a.ID] = a
@@ -451,6 +454,7 @@ type policyOut struct {
 	ApproveRemovals bool   `json:"approve_removals"`
 	MergeAdditions  bool   `json:"merge_additions"`
 	Reviewer        string `json:"reviewer"`
+	ReviewAdditions bool   `json:"review_additions"`
 }
 
 // policy changes only the settings the body names.
@@ -459,9 +463,10 @@ func (s *Service) policy(w http.ResponseWriter, r *http.Request) {
 		ApproveRemovals *bool   `json:"approve_removals"`
 		MergeAdditions  *bool   `json:"merge_additions"`
 		Reviewer        *string `json:"reviewer"`
+		ReviewAdditions *bool   `json:"review_additions"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || (body.ApproveRemovals == nil && body.MergeAdditions == nil && body.Reviewer == nil) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `body must set "approve_removals", "merge_additions" (true or false) and/or "reviewer" ("rules", "model" or "")`})
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || (body.ApproveRemovals == nil && body.MergeAdditions == nil && body.Reviewer == nil && body.ReviewAdditions == nil) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `body must set "approve_removals", "merge_additions", "review_additions" (true or false) and/or "reviewer" ("rules", "model" or "")`})
 		return
 	}
 	if body.Reviewer != nil && !validReviewer(*body.Reviewer) {
@@ -485,15 +490,18 @@ func (s *Service) policy(w http.ResponseWriter, r *http.Request) {
 	if body.Reviewer != nil {
 		d.reviewer = *body.Reviewer
 	}
+	if body.ReviewAdditions != nil {
+		d.reviewAdds = *body.ReviewAdditions
+	}
 	s.saveMeta(name, d)
-	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge, d.reviewer})
+	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge, d.reviewer, d.reviewAdds})
 }
 
 func (s *Service) getPolicy(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d := s.doc(r.PathValue("name"))
-	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge, d.reviewer})
+	writeJSON(w, http.StatusOK, policyOut{d.gate, d.merge, d.reviewer, d.reviewAdds})
 }
 
 func (s *Service) approvals(w http.ResponseWriter, r *http.Request) {

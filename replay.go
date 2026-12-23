@@ -185,7 +185,7 @@ func (s *Service) Replay(name string, o ReplayOptions) (ReplayReport, error) {
 	}
 
 	// The copy: versions 1..version of the original, same authors. In memory.
-	copyDoc := &svcDoc{store: &Versioned{}, claims: map[string]Claim{}, gate: orig.gate, merge: orig.merge, reviewer: orig.reviewer}
+	copyDoc := &svcDoc{store: &Versioned{}, claims: map[string]Claim{}, gate: orig.gate, merge: orig.merge, reviewer: orig.reviewer, reviewAdds: orig.reviewAdds}
 	if copyDoc.reviewer == "model" {
 		copyDoc.reviewer = "" // replays are deterministic; the model reviewer is live only
 	}
@@ -211,7 +211,7 @@ func (s *Service) Replay(name string, o ReplayOptions) (ReplayReport, error) {
 	s.docs[o.As] = copyDoc
 
 	rep := ReplayReport{Doc: o.As, From: orig.actions[start].Seq, Version: version,
-		Settings: policyOut{copyDoc.gate, copyDoc.merge, copyDoc.reviewer},
+		Settings: policyOut{copyDoc.gate, copyDoc.merge, copyDoc.reviewer, copyDoc.reviewAdds},
 		Assumes:  "agents make the same edits as before; a refused agent re-reads and adds its own lines"}
 	if !retry {
 		rep.Assumes = "agents make the same edits as before; a refused agent gives up"
