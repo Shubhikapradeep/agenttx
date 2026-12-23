@@ -96,7 +96,7 @@ svg{width:100%;height:auto;display:block}
   </ol>
  </section>
  <div class="grid">
-  <section class="stage"><svg id="arena" viewBox="0 0 760 760" role="img" aria-label="The arena"></svg></section>
+  <section class="stage" id="stage"><svg id="arena" viewBox="0 0 760 760" role="img" aria-label="The arena"></svg></section>
   <aside class="side">
    <div class="box"><h3>The round</h3>
     <div class="score"><div><b id="kept">0</b><span>lines alive</span></div><div><b id="fell" style="color:#ff8a66">0</b><span>fallen</span></div><div><b id="walls">0</b><span>walls hit</span></div></div>
@@ -116,7 +116,7 @@ const $=id=>document.getElementById(id);
 function s(tag,attrs,parent=svg,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;parent.append(e);return e}
 const PAL=['#ff5d73','#ffb627','#2ec4b6','#4cc9f0','#b388ff','#7bd96a','#ff8fab','#f9844a','#90e0ef','#c77dff','#ffd166','#06d6a0'];
 const color=i=>PAL[i%PAL.length];
-let heldNow=new Set(),approvedBy='',running=false,mode='version',lastId=0,pos=[],nodes=[],seenFall=new Set(),seenEv=0,logged=0,busy=false;
+let replaying=false,replayRun=0,heldNow=new Set(),approvedBy='',running=false,mode='version',lastId=0,pos=[],nodes=[],seenFall=new Set(),seenEv=0,logged=0,busy=false;
 
 function ground(){
  svg.replaceChildren();
@@ -170,6 +170,11 @@ function unflag(i){const n=nodes[i];if(n?.flag){n.flag.remove();n.flag=null}}
 function setTag(i,txt,fill){const n=nodes[i];n.tag.textContent=txt;n.tag.setAttribute('fill',fill||'#b9a98a')}
 function bonk(i){const n=nodes[i],g=n.g;g.style.setProperty('--bx',Math.cos(n.a)*14+'px');g.style.setProperty('--by',Math.sin(n.a)*14+'px');g.classList.remove('bonk');void g.getBoundingClientRect();g.classList.add('bonk')}
 
+function drawDoc(facts,m){
+ document.querySelectorAll('.docline').forEach(e=>e.remove());
+ facts.slice(-9).forEach((f,k,arr)=>{const owner=m.agents.findIndex(t=>t.fact===f);const y=C-40+k*(78/Math.max(arr.length,1))+ (arr.length<5?10:0);
+  const t=s('text',{x:C,y:Math.min(C+88,y+12),'text-anchor':'middle','font-size':arr.length>6?10:11.5,class:'docline'},svg,f.length>30?f.slice(0,29)+'…':f);t.setAttribute('fill',owner>=0?color(owner):'#f3e9d2')});
+}
 function render(st){
  const m=st.match;if(!m){return}
  if(m.id!==lastId){lastId=m.id;mode=m.mode;[...document.querySelectorAll('.rule')].forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
@@ -202,9 +207,7 @@ function render(st){
    if(!seenFall.has(t.name)){seenFall.add(t.name);const n=nodes[i];setTag(i,'line erased ✕','#ff8a66');n.halo.setAttribute('fill','#ff8a66');boom(n.x,n.y);
     say(approvedBy?`A cannon sounds. "${t.fact}" (${t.name}) was deleted by the write you approved for ${approvedBy}.`:`A cannon sounds. "${t.fact}" (${t.name}) was trampled by a later write and is gone.`,i,true);
     if($('fallen').firstElementChild?.tagName==='EM')$('fallen').replaceChildren();const d=document.createElement('div');d.textContent=`${t.fact}  ·  ${t.name}`;$('fallen').append(d)}}}
- document.querySelectorAll('.docline').forEach(e=>e.remove());
- facts.slice(-9).forEach((f,k,arr)=>{const owner=m.agents.findIndex(t=>t.fact===f);const y=C-40+k*(78/Math.max(arr.length,1))+ (arr.length<5?10:0);
-  const t=s('text',{x:C,y:Math.min(C+88,y+12),'text-anchor':'middle','font-size':arr.length>6?10:11.5,class:'docline'},svg,f.length>30?f.slice(0,29)+'…':f);t.setAttribute('fill',owner>=0?color(owner):'#f3e9d2')});
+ drawDoc(facts,m);
  $('kept').textContent=facts.length;$('fell').textContent=fell;$('walls').textContent=hit;
  $('go').disabled=m.running;$('go').textContent=m.running?'The games are on':'Begin again';
  const stoppedN=new Set(st.events.filter(e=>e.op==='stopped').map(e=>e.agent)).size;
@@ -237,7 +240,7 @@ async function rewind(m){
   const ul=document.createElement('ul');for(const f of a.removed){const li=document.createElement('li');li.textContent=f;ul.append(li)}d.append(ul);
   const b=document.createElement('button');b.textContent='Rewind here, replay with the reviewer';
   b.onclick=async()=>{b.disabled=true;const r=await fetch('/v1/docs/'+encodeURIComponent(m.doc)+'/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:a.seq,reviewer:'rules'})});
-   const rep=await r.json();showReplay(d,rep,m)};
+   const rep=await r.json();showReplay(d,rep,m);if(!rep.error)playReplay(rep,m)};
   d.append(b);box.append(d)}
 }
 function showReplay(where,rep,m){
@@ -249,12 +252,56 @@ function showReplay(where,rep,m){
  const was=document.createElement('div');was.className='bad';was.textContent=`Original round: ${rep.original.length} survived, ${rep.lostBefore.length} lost.`;h.append(was);r.append(h);
  for(const s of rep.steps.filter(s=>s.changed)){const d=document.createElement('div');d.className='step';
   d.textContent=`Step ${s.seq}, ${s.agent}: was "${s.before}", now "${s.after}".${s.note?' Reason: '+s.note:''}`;r.append(d)}
+ const again=document.createElement('button');again.textContent='▶ Watch the replay';again.style.marginTop='8px';again.onclick=()=>playReplay(rep,m);r.append(again);
  const n=document.createElement('div');n.className='m';n.style.marginTop='6px';n.textContent=`Saved as a new document, ${rep.doc}; the original is unchanged. Assumes ${rep.assumes}.`;r.append(n);
  where.append(r)
 }
-async function poll(){try{const r=await fetch('/arena/state');const st=await r.json();render(st);gate(st.approvals)}catch(e){}}
-$('go').onclick=async()=>{if(busy)return;busy=true;try{const r=await fetch('/arena/start?agents=6&mode='+mode,{method:'POST'});if(!r.ok)say('A match is already running.')}finally{busy=false;poll()}};
-document.querySelectorAll('.rule').forEach(b=>b.onclick=()=>{if($('go').disabled)return;mode=b.dataset.m;document.querySelectorAll('.rule').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+// Play a replay on the arena: the round again from the rewind point, same
+// edits, with the reviewer standing at the document. Steps come from the server.
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function playReplay(rep,m){
+ const run=++replayRun;replaying=true;$('go').disabled=false;$('go').textContent='Back to a live round';
+ window.scrollTo({top:$('stage').getBoundingClientRect().top+window.scrollY-12});
+ ground();place(m.agents.length);drawTributes(m);
+ s('circle',{cx:C,cy:C,r:112,fill:'none',stroke:'#7bd96a','stroke-width':6,'stroke-dasharray':'46 12',opacity:.6});
+ s('text',{x:C,y:C-120,'text-anchor':'middle',fill:'#7bd96a','font-size':10.5,'letter-spacing':'.3em'},svg,'THE REVIEWER');
+ const tape=s('g',{});s('rect',{x:250,y:16,width:260,height:34,rx:17,fill:'#0d0a07',stroke:'#e9b44c','stroke-width':2},tape);
+ const tapeText=s('text',{x:C,y:38,'text-anchor':'middle',fill:'#e9b44c','font-size':13,'letter-spacing':'.18em'},tape,`⏪ REPLAY FROM STEP ${rep.from}`);
+ const idx=Object.fromEntries(m.agents.map((t,i)=>[t.name,i]));
+ m.agents.forEach((t,i)=>setTag(i,'waiting','#b9a98a'));
+ drawDoc(rep.start,m);$('kept').textContent=rep.start.length;$('fell').textContent=0;$('walls').textContent=0;
+ document.querySelector('#walls+span').textContent='stopped by reviewer';
+ say(`⏪ Rewound to just before step ${rep.from}. The same writes happen again, but now a reviewer checks every write that deletes lines.`);
+ await sleep(1400);
+ for(const st of rep.steps){
+  if(run!==replayRun)return;
+  const i=idx[st.agent];if(i==null)continue;
+  tapeText.textContent=`⏪ REPLAY · STEP ${st.seq}`;
+  carry(i,'fetch');setTag(i,'fetched a copy','#e9b44c');await sleep(950);if(run!==replayRun)return;
+  if(st.after.startsWith('write')||st.after.startsWith('held, approved')){
+   carry(i,'deliver');setTag(i,'delivered ✓','#7bd96a');await sleep(800);drawDoc(st.lines,m);$('kept').textContent=st.lines.length;
+   say(`Step ${st.seq}: ${st.agent}'s write goes through${st.changed?'':', as before'}.`,i);
+  }else{
+   carry(i,'bounce');bonk(i);setTag(i,'reviewer says no ✕','#8aa4d6');$('walls').textContent=+$('walls').textContent+1;
+   const was=st.before==='write'||st.before==='merged'?'Originally this write landed and erased':'Originally:';
+   say(`Step ${st.seq}: the reviewer stops ${st.agent}. ${st.note?st.note.replace(/^would delete/,'It would delete'):''}`,i);
+   await sleep(1700);if(run!==replayRun)return;
+   if(st.after.includes('re-added')){carry(i,'deliver');setTag(i,'added own line ✓','#7bd96a');await sleep(800);say(`${st.agent} goes back and adds only their own line.`,i)}
+   drawDoc(st.lines,m);$('kept').textContent=st.lines.length;
+  }
+  await sleep(700);
+ }
+ if(run!==replayRun)return;
+ tape.remove();
+ const lost=rep.lostAfter.length,was=rep.lostBefore.length;
+ $('fell').textContent=lost;
+ for(const d of $('fallen').querySelectorAll('div')){const f=d.textContent.split('  ·  ')[0];if(rep.replayed.includes(f)){d.style.textDecoration='none';d.style.color='#7bd96a';d.textContent+='  ·  back in the replay'}}
+ banner(!lost,lost?`REPLAY: ${rep.replayed.length} LINES, ${lost} LOST`:`REPLAY: ALL ${rep.replayed.length} LINES SURVIVE`,`The original round lost ${was}. Same writes, reviewer on.`);
+ say(`Replay over: ${rep.replayed.length} lines kept, ${lost} lost (the original round lost ${was}). The original document is unchanged; the replay is saved as ${rep.doc}.`,null,!!lost);
+}
+async function poll(){if(replaying)return;try{const r=await fetch('/arena/state');const st=await r.json();render(st);gate(st.approvals)}catch(e){}}
+$('go').onclick=async()=>{if(busy)return;if(replaying){replaying=false;replayRun++;lastId=0;document.querySelector('#walls+span').textContent='walls hit';poll();return}busy=true;try{const r=await fetch('/arena/start?agents=6&mode='+mode,{method:'POST'});if(!r.ok)say('A match is already running.')}finally{busy=false;poll()}};
+document.querySelectorAll('.rule').forEach(b=>b.onclick=()=>{if($('go').disabled&&!replaying)return;mode=b.dataset.m;document.querySelectorAll('.rule').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 ground();place(6);drawTributes({agents:['Ash','Briar','Cinder','Dusk','Ember','Flint'].map(n=>({name:n,fact:''}))});
 setInterval(poll,350);poll();
 </script>

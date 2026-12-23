@@ -100,6 +100,7 @@ type ReplayStep struct {
 	After   string   `json:"after"`  // what happens in the replay
 	Changed bool     `json:"changed"`
 	Note    string   `json:"note,omitempty"`
+	Lines   []string `json:"lines"` // the replayed document after this step
 }
 
 // ReplayReport is the comparison.
@@ -108,6 +109,7 @@ type ReplayReport struct {
 	From       int          `json:"from"`    // first replayed action
 	Version    int          `json:"version"` // the copy starts from this version of the original
 	Settings   policyOut    `json:"settings"`
+	Start      []string     `json:"start"` // the document the replay starts from
 	Steps      []ReplayStep `json:"steps"`
 	Original   []string     `json:"original"` // final lines, original run
 	Replayed   []string     `json:"replayed"` // final lines, replay
@@ -266,6 +268,7 @@ func (s *Service) Replay(name string, o ReplayOptions) (ReplayReport, error) {
 			step.Note = why
 		}
 		step.Changed = !sameOutcome(step.Before, step.After)
+		step.Lines = nonNil(slices.Clone(copyDoc.store.Read().Facts))
 		rep.Steps = append(rep.Steps, step)
 	}
 
@@ -277,6 +280,7 @@ func (s *Service) Replay(name string, o ReplayOptions) (ReplayReport, error) {
 			everyLine = appendNew(everyLine, a.Added...)
 		}
 	}
+	rep.Start = nonNil(slices.Clone(startDoc.Facts))
 	rep.Original = orig.store.Read().Facts
 	rep.Replayed = copyDoc.store.Read().Facts
 	rep.LostBefore = nonNil(missingFrom(everyLine, rep.Original))
